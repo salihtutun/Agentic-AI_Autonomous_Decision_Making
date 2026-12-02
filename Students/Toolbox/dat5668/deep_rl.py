@@ -484,7 +484,7 @@ class Scorecard:
         lo = min([r["pay"] for r in self.rows] + list(self.baselines.values()))
         hi = max([r["pay"] for r in self.rows] + list(self.baselines.values()))
         axes[0].set_ylim(lo - 0.05, hi + 0.05)
-        axes[0].set_title("Reward per day")
+        axes[0].set_title("Reward per step (any desk)")
         axes[0].legend(fontsize=7)
         over = [max(-5.0, r["overest"]) if r["overest"] is not None else 0.0 for r in self.rows]
         axes[1].bar(names, over, color=["#A51417" if o > 0 else "#2F5D50" for o in over])
