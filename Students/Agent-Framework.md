@@ -33,9 +33,9 @@ A chatbot that never sends $a$ and never takes $r$ is **not** an agent.
 | 4 | RL | `load_*`, `asin_reward`, `epsilon_greedy` (= decide), update | bandit day loop (no stock memory) |
 | **5** | **RL** | **`load_dataset`, `observe`, `list_actions`, `decide`/`policy`, `next_state`/`transition`, `reward`, `run_day` / `run_episode`** | **MDP day loop (stock remembers)** |
 | 6 | Both | memo: LLM design vs MDP design | choose family — do not invent a third loop |
-| **7–8** | **RL** | **Session 5 pieces + `learn` / Q update; Session 8 ADD: `sample_batch` (replay)** | **same MDP day loop + learn $Q$ from buffer** |
-| **9** | **RL** | **same pieces; ADD: `observe_features`, Keras/`forward` Q, `copy_target` (frozen grader)** | **same loop — table Q → neural Q (no Double Q yet)** |
-| **10** | **RL** | **ADD Double Q / Double DQN** (and richer train / base-stock compare) | **same loop + safer grader split** |
+| **7–8** | **RL** | **Session 5 pieces + `learn` / Q update; Session 8 ADD: `sample_batch` (replay), Double Q (`QA` picks / `QB` scores)** | **same MDP day loop + learn $Q$ from buffer** |
+| **9** | **RL** | **same pieces; ADD: `observe_features`, Keras/`forward` Q, `copy_target` (frozen grader)** | **same loop — table Q → neural Q (single Q again; Double Q set aside)** |
+| **10** | **RL** | **KEEP Session 9 pieces; ADD `dqn_targets` / `double_dqn_targets` (online picks / target scores); `train_agent(mode)` on Session 5's shelf (order changes tomorrow)** | **same loop + scorecard (pay and honesty) vs manager rule + deploy call** |
 | 11–12 | Hybrid | exception LLM + frequent RL | same loop, two decide paths |
 | 13 | Project | your pieces | your pipeline on the scorecard |
 
@@ -69,6 +69,9 @@ These named pieces are the **reusable Q framework**. Any new desk (new CSV, new 
 | `next_state(i)` | Tomorrow’s state from the log |
 | `learn(...)` | TD step: $Q \leftarrow Q + \alpha(r + \gamma \max Q' - Q)$ |
 | **ADD** `sample_batch` + replay buffer | Learn from past days, not only “today→tomorrow” |
+| **ADD** Double Q (`QA` / `QB`) — Session 8 | One table picks the next action; the other scores it (fixes overestimation) |
+
+Session 9 sets Double Q aside and reruns the **single-Q + replay** draft below, so the frozen target network is the only new idea that night.
 
 ```text
 PIPELINE (Q + replay draft used in Session 9):
@@ -84,7 +87,7 @@ PIPELINE (Q + replay draft used in Session 9):
 
 ## Session 9 checklist (ADD deep Q — do not rename the loop)
 
-Keep every draft name. Only **add** how Q is stored and how the Bellman bootstrap stays frozen. **No Double Q tonight.**
+Keep every draft name. Only **add** how Q is stored and how the Bellman bootstrap stays frozen. **Single Q tonight** — Session 8's Double Q is set aside; the frozen target is the neural version of its "separate grader" idea.
 
 | Piece | Q + replay draft | Session 9 ADD |
 | --- | --- | --- |
@@ -110,7 +113,39 @@ PIPELINE (Session 9 — same order):
 
 **Reuse rule:** new problem → redefine `observe`, `list_actions`, `reward`, features. Keep `decide` → `reward` → `next_state` → `sample_batch` → `learn` order.
 
-## Session 10 (preview)
+## Session 10 checklist (ADD Double DQN — keep every Session 9 piece)
 
-- ADD **Double Q** / Double DQN (online picks next action; target scores it).  
-- Richer features / longer train; compare to base-stock.
+**ADD one idea:** Double DQN. Session 9's target lets the target net both **pick** and **score** $a'$ → the `max` over noisy Q is optimistic. Double DQN: **online picks, target scores** (same two networks, one extra forward pass).
+
+$$y = r + \gamma (1-	ext{done})\, Q_{	ext{target}}ig(x', rg\max_{a'} Q_{	ext{online}}(x', a')ig)$$
+
+**DEFINE the business pieces** — rewrite these for every new problem:
+
+| Piece | What it does (store in Session 10) |
+| --- | --- |
+| `load_dataset()` | real demand levels + probabilities |
+| `list_actions()` | legal actions (order 0 / 5 / 10 / 15 / 20) |
+| `observe_features(state)` | numbers the network sees, scaled ~0–1 |
+| `reward(stock, a, demand)` | business pay for one step |
+| `next_state(state, a, demand)` | tomorrow's state (leftover stock) |
+| `reset(rng)`, `step(state, a, rng)` | start an episode; one day → `(next_state, reward, done)` |
+| `HORIZON` | steps per training episode — a **time limit**, not `done` |
+
+**KEEP the Session 9 pieces (copy unchanged):** `KerasQ` (`forward`, `copy_from`, `learn`), `decide` (ε-greedy), `ReplayBuffer` (`store`, `sample_batch`), plus **ADD** `dqn_targets` and `double_dqn_targets`.
+
+```text
+PIPELINE (Session 10 — train_agent(mode), same order as Session 9):
+  for each step:
+      x  = observe_features(state)
+      a  = decide(online.forward(x), epsilon)
+      state', r, done = step(state, a)
+      buffer.store(x, a, r, x', done)
+      batch = buffer.sample_batch(32)
+      y = dqn_targets(...)  or  double_dqn_targets(...)   # ADD — the only switch
+      online.learn(batch, y)
+      every N steps: target.copy_from(online)
+```
+
+**EVALUATE:** baselines first (random + the manager's rule) on the same days; train `"dqn"` and `"double"`; scorecard = pay per step **and** how much the agent over-believes its Q-values; more than one seed; deploy call with a human override.
+
+**New business → change the business pieces only** (Session 10 practice: a missed customer costs 3.0 → edit `reward`, re-run the same `train_agent`). Improve **one lever at a time** (seed, steps, learning rate, sync) and keep a scorecard row each time.
