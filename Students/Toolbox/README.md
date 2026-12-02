@@ -42,7 +42,9 @@ Every project ends with `project.ready(card)` and a baseline on the same scoreca
 
 ## The RL workflow on any business problem (Module 5)
 
-**State features in → one Q-value per action out.** Write a desk (subclass `DeskTemplate`):
+The pipeline is **business-agnostic**. Store / pricing / Electronics desks are **examples**. Your project subclasses `DeskTemplate` (alias `BusinessDesk`) and calls the same functions.
+
+**State features in → one Q-value per action out.**
 
 | Piece | Returns |
 | --- | --- |
@@ -53,13 +55,18 @@ Every project ends with `project.ready(card)` and a baseline on the same scoreca
 | `horizon`, `n_features` | steps per training episode (a time limit), number of features |
 
 ```python
+class MyDesk(DeskTemplate):   # or BusinessDesk — FX, staffing, ads, refunds, …
+    ...                       # fill list_actions / reset / observe_features / reward / next_state
+
 desk = MyDesk()
-check_desk(desk)                                                        # 1 contract PASS
-print(evaluate(desk, my_baseline))                                      # 2 the manager's rule
-rows, best = run_ladder(desk, my_baseline, seed=1)                      # 3 table → deep → replay → target → Double DQN
-compare_configs(desk, {"default": {}, "lr 0.001": {"lr": 0.001}}, seeds=(1, 2, 3))   # 4 tune with evidence
-agent = train_agent(desk, {"mode": "double", "lr": 0.001, "steps": 8000})          # 5 final agent
-print(evaluate(desk, greedy_policy(agent)), measure_optimism(agent, desk))         # 6 report
+describe_desk(desk)
+compare_policies(desk, {                    # ANY named rules on the same seed
+    "random": random_policy(desk),
+    "manager": my_manager_rule,             # rule_policy(lambda s: ...) or constant_policy(i)
+})
+out = solve_business(desk, my_manager_rule, {"mode": "double", "lr": 0.001, "steps": 8000})
+# or step-by-step: check_desk → train_agent → evaluate(greedy_policy(agent))
+compare_configs(desk, {"default": {}, "lr 0.001": {"lr": 0.001}}, seeds=(1, 2, 3))
 ```
 
 ### The improvement ladder — why each rung

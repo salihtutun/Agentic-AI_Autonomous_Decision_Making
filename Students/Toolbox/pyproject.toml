@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dat5668"
-version = "2026.12.2.1"
+version = "2026.12.2.2"
 description = "DAT 5668 Agentic AI course toolkit: agent loop, RAG, bandits, MDPs, Q-learning, Double DQN, hybrids, project helpers"
 requires-python = ">=3.9"
 dependencies = ["numpy"]

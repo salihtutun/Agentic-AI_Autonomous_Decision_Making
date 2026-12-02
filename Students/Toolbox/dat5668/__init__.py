@@ -18,7 +18,7 @@ Modules:
 """
 from __future__ import annotations
 
-__version__ = "2026.12.02.1"  # teaching comments across toolkit modules  # Toolkit release date string for your notebook citations
+__version__ = "2026.12.02.2"  # generic any-business helpers (solve_business, compare_policies, …)
 
 # Import submodules so dat5668.agent_loop etc. work after "from dat5668 import *"
 from . import agent_loop, bandits, dp_td, hybrid, mdp, project, q_learning, rag  # noqa: F401

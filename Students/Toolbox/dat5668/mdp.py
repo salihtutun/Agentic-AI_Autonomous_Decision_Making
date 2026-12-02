@@ -42,7 +42,7 @@ class TabularMDP:
 
 
 def inventory_mdp(capacity=4, max_order=2, demand_p=None, margin=2.0, hold=0.2, stockout=1.5):
-    """Session 5 shelf: state = stock, action = order, r = margin*sales - hold*leftover - stockout*missed."""
+    """Example MDP (Session 5 shelf). For other businesses build TabularMDP(states, actions, outcomes) yourself."""
     demand_p = demand_p or {0: 0.4, 1: 0.3, 2: 0.3}
 
     def outcomes(s, a):

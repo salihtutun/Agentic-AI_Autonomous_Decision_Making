@@ -30,14 +30,18 @@ def hybrid_step(state, message, executor, planner, controller):
     return {"state": state, "message": message, "proposal": proposal, "decision": decision, "action": action}
 
 
-def run_hybrid(days, executor, planner, controller, verbose=True):
-    """Run hybrid_step over [(state, message), ...]."""
+def run_hybrid(timeline, executor, planner, controller, verbose=True):
+    """Run hybrid_step over ANY business timeline: [(state, message), ...].
+
+    `state` is whatever your executor understands (stock, queue length, balances, …) — not store-only.
+    `message` is the exception text (email, ticket, alert) or None for a routine step.
+    """
     history = []
-    for t, (state, message) in enumerate(days, start=1):
+    for t, (state, message) in enumerate(timeline, start=1):
         step = hybrid_step(state, message, executor, planner, controller)
         history.append(step)
         if verbose:
-            print(f"day {t}: state={state!s:<6} msg={str(message or '-')[:28]:<28} "
+            print(f"step {t}: state={state!s:<6} msg={str(message or '-')[:28]:<28} "
                   f"proposal={step['proposal'].get('propose', '-'):<12} accept={step['decision'].get('accept')!s:<5} "
                   f"action={step['action']}")
     return history

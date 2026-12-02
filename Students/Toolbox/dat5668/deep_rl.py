@@ -1,7 +1,12 @@
 """Module 5 — Deep RL: DQN and Double DQN as one reusable pipeline (Sessions 9–10).
 
+Works on ANY business problem that you express as a **desk** (features in → actions out).
+The network never knows it is a store, a price desk, FX, staffing, or ads — only numbers.
+
 Network view: state features IN (desk.observe_features) -> one Q-value per action OUT (desk.list_actions).
-Workflow: check_desk -> evaluate(baseline) -> run_ladder -> compare_configs -> train_agent -> report.
+Generic workflow (any desk):
+    check_desk(desk) → compare_policies / evaluate(baseline) → train_agent / solve_business → report
+Example desks (StoreDesk, PricingDesk, ElectronicsDesk) are samples — subclass DeskTemplate for yours.
 """
 from __future__ import annotations
 
@@ -20,11 +25,14 @@ from tensorflow.keras import layers  # noqa: E402
 from .common import course_data  # noqa: E402  # Locates course CSV paths
 
 __all__ = [
-    "check_desk", "evaluate", "measure_optimism",
+    "check_desk", "describe_desk", "evaluate", "measure_optimism",
     "build_q_network", "decide", "epsilon_by_step", "ReplayBuffer", "dqn_targets", "double_dqn_targets",
     "make_learner", "copy_target", "CONFIG", "train_agent", "greedy_policy", "train_table_agent",
-    "run_ladder", "compare_configs", "plot_training", "Scorecard", "max_bias_demo",
-    "StoreDesk", "PricingDesk", "ElectronicsDesk", "DeskTemplate", "base_stock_policy", "solve_store_q",
+    "run_ladder", "compare_configs", "compare_policies", "solve_business",
+    "random_policy", "constant_policy", "rule_policy",
+    "plot_training", "Scorecard", "max_bias_demo",
+    "StoreDesk", "PricingDesk", "ElectronicsDesk", "DeskTemplate", "BusinessDesk",
+    "base_stock_policy", "solve_store_q",
 ]
 
 # =============================================================================
@@ -66,8 +74,28 @@ def check_desk(desk, n_steps: int = 50, seed: int = 0) -> bool:
     return not problems                                # True only if every contract check passed
 
 
+def describe_desk(desk) -> dict:
+    """Summarize ANY desk for a report: name, n_features, actions, horizon. Business-agnostic."""
+    actions = list(desk.list_actions())
+    info = {
+        "name": getattr(desk, "name", type(desk).__name__),
+        "n_features": int(getattr(desk, "n_features", -1)),
+        "n_actions": len(actions),
+        "actions": actions,
+        "horizon": int(getattr(desk, "horizon", -1)),
+        "class": type(desk).__name__,
+    }
+    print(f"Desk {info['name']}: {info['n_features']} features → {info['n_actions']} actions "
+          f"{actions}; horizon={info['horizon']} (time limit, not always done=True)")
+    return info
+
+
 def evaluate(desk, policy, episodes: int = 300, seed: int = 2026) -> float:
-    """Average reward per day (total per episode / horizon) of policy(state) -> action. Same seed = same days."""
+    """Mean reward per step for policy(state)->action on ANY desk.
+
+    Same seed ⇒ same randomness / log path for every policy (fair compare).
+    For a store this is often "pay per day"; for pricing/FX/staffing it is still mean reward / step.
+    """
     rng = np.random.default_rng(seed)  # Fixed seed → fair comparison across policies
     per_step = []
     for _ in range(episodes):
@@ -76,8 +104,8 @@ def evaluate(desk, policy, episodes: int = 300, seed: int = 2026) -> float:
             state, r, done = desk.step(state, policy(state), rng)
             total += r
             if done:
-                break  # Season ended early (PricingDesk); store keeps going with done=False
-        per_step.append(total / desk.horizon)          # total per episode, scaled per day of the horizon
+                break  # True business end (season, contract); continuing desks keep done=False
+        per_step.append(total / desk.horizon)          # normalize by horizon so desks are comparable
     return float(np.mean(per_step))
 
 
@@ -166,7 +194,7 @@ def copy_target(online, target):
 CONFIG = dict(
     mode="double",          # "dqn" or "double"
     gamma=0.9,              # discount: how much tomorrow counts
-    lr=0.003,               # Adam learning rate (0.001 was best on the Session 10 store)
+    lr=0.003,               # Adam learning rate (try 0.001 on your desk; measure with compare_configs)
     hidden=(32, 32),        # network width
     buffer_size=5000,       # replay memory
     batch_size=32,          # mini-batch
@@ -320,15 +348,15 @@ def run_ladder(desk, baseline_policy, seed: int = 1, steps: int = 6000, baseline
         if best is None or pay > best[1]:
             best = (ag, pay)
     print(f"LADDER on {getattr(desk, 'name', 'desk')} (seed {seed}, {steps} steps)")
-    print(f"{'rung':<28} {'reward/day':>11} {'optimism':>9} {'secs':>5}")
+    print(f"{'rung':<28} {'reward/step':>11} {'optimism':>9} {'secs':>5}")
     for name, pay, opt, secs in rows:
         print(f"{name:<28} {pay:11.3f} {'' if opt is None else f'{opt:+9.2f}':>9} {secs:5.0f}")
     return rows, best[0]
 
 
 def compare_configs(desk, configs: dict, seeds=(1, 2), steps: int = 6000):
-    """configs = {"name": {CONFIG overrides}}. Averages reward/day and optimism over seeds."""
-    print(f"{'setting':<30} {'reward/day':>11} {'± seeds':>8} {'optimism':>9}")
+    """Tune ANY desk: configs = {"name": {CONFIG overrides}}. Mean reward/step + optimism over seeds."""
+    print(f"{'setting':<30} {'reward/step':>11} {'± seeds':>8} {'optimism':>9}")
     out = {}
     for name, over in configs.items():
         pays, opts = [], []
@@ -340,6 +368,64 @@ def compare_configs(desk, configs: dict, seeds=(1, 2), steps: int = 6000):
         out[name] = (float(np.mean(pays)), float(np.std(pays)), float(np.mean(opts)))
         print(f"{name:<30} {out[name][0]:11.3f} {out[name][1]:8.3f} {out[name][2]:+9.2f}")
     return out
+
+
+def random_policy(desk, seed: int = 0):
+    """Uniform random action on ANY desk (floor baseline)."""
+    n = len(desk.list_actions())
+    rng = np.random.default_rng(seed)
+    return lambda state: int(rng.integers(n))
+
+
+def constant_policy(action_index: int):
+    """Always take the same action index (e.g. always 'list price', always 'Maintain')."""
+    return lambda state: int(action_index)
+
+
+def rule_policy(fn):
+    """Wrap any business rule: fn(state) -> action_index. Works for manager rules on ANY desk."""
+    return lambda state: int(fn(state))
+
+
+def compare_policies(desk, policies: dict, episodes: int = 300, seed: int = 2026) -> dict:
+    """Score named policies on the SAME randomness / log path. policies = {"name": policy_fn}.
+
+    Use for ANY business: random floor, manager rule, trained agent, optimal (if you have one).
+    """
+    scores = {name: evaluate(desk, pol, episodes=episodes, seed=seed) for name, pol in policies.items()}
+    print(f"Policies on {getattr(desk, 'name', type(desk).__name__)} (seed {seed})")
+    for name, pay in scores.items():
+        print(f"  {name:<28} {pay:8.3f}")
+    return scores
+
+
+def solve_business(desk, baseline_policy, config=None, episodes: int = 300, seed: int = 2026, verbose: bool = True):
+    """One call for ANY business desk: check → baseline → Double DQN train → compare.
+
+    Returns dict with desk info, baseline_pay, agent, agent_pay, gap, config.
+    Example::
+        desk = MyDesk()                         # your subclass of DeskTemplate
+        out = solve_business(desk, my_manager_rule, {"steps": 4000, "lr": 0.001})
+    """
+    if not check_desk(desk):
+        raise RuntimeError("Desk contract failed — fix check_desk messages before training.")
+    info = describe_desk(desk)
+    cfg = dict(mode="double", seed=1)
+    cfg.update(config or {})
+    baseline_pay = evaluate(desk, baseline_policy, episodes=episodes, seed=seed)
+    agent = train_agent(desk, cfg, verbose=verbose)
+    agent_pay = evaluate(desk, greedy_policy(agent), episodes=episodes, seed=seed)
+    gap = agent_pay - baseline_pay
+    if verbose:
+        print(f"baseline {baseline_pay:.3f}  |  agent {agent_pay:.3f}  |  gap {gap:+.3f}")
+    return {
+        "desk": info,
+        "baseline_pay": baseline_pay,
+        "agent": agent,
+        "agent_pay": agent_pay,
+        "gap": gap,
+        "config": agent["config"],
+    }
 
 
 class Scorecard:
@@ -380,7 +466,7 @@ class Scorecard:
         return self.rows[-1]
 
     def show(self):
-        print(f"{'row':<36} {'reward/day':>10} {'overest.':>9} {'secs':>5}  note")
+        print(f"{'row':<36} {'reward/step':>10} {'overest.':>9} {'secs':>5}  note")
         for name, pay in self.baselines.items():
             print(f"{'  [' + name + ']':<36} {pay:10.3f}")
         for r in self.rows:
@@ -520,7 +606,10 @@ class StoreDesk:
 
 
 def base_stock_policy(desk, level):
-    """Manager rule for StoreDesk: order the allowed size closest to (level - stock)."""
+    """Example manager rule for inventory-style desks with order_sizes + state['stock'].
+
+    For other businesses use rule_policy(lambda s: ...) or constant_policy(i) instead.
+    """
     return lambda s: int(np.argmin([abs(q - max(0, level - s["stock"])) for q in desk.order_sizes]))
 
 
@@ -626,26 +715,41 @@ class ElectronicsDesk:
 
 
 class DeskTemplate:
-    """Copy this class for YOUR business problem. Fill every TODO, then run check_desk(MyDesk())."""
+    """Copy this for ANY business problem, then run check_desk / solve_business.
+
+    Map your domain onto the same contract (the pipeline never changes):
+
+    | Business piece              | Desk method                         |
+    | --------------------------- | ----------------------------------- |
+    | What the agent may do       | list_actions() → network OUTPUTS    |
+    | How an episode starts       | reset(rng)                          |
+    | What the network sees       | observe_features(state) ~ scaled 0–1|
+    | Money / KPI + penalty       | reward(...) inside step             |
+    | Tomorrow (sim or next log)  | next_state / step                   |
+    | Does the business truly end?| done=True only then (not horizon)   |
+
+    Examples that already use this contract: StoreDesk, PricingDesk, ElectronicsDesk.
+    Alias: BusinessDesk = DeskTemplate.
+    """
     name = "My project desk"
 
     def __init__(self):
-        self.n_features = 2          # TODO: number of numbers observe_features returns
-        self.horizon = 30            # TODO: steps per training episode (a time limit, not done)
+        self.n_features = 2          # TODO: how many numbers observe_features returns
+        self.horizon = 30            # TODO: training episode length (time limit ≠ done)
 
     def list_actions(self):
-        return ["action A", "action B"]                     # TODO: network OUTPUTS
+        return ["action A", "action B"]                     # TODO: 3–7 legal moves (network outputs)
 
     def reset(self, rng):
-        return {"t": 0, "level": float(rng.uniform())}      # TODO: start state
+        return {"t": 0, "level": float(rng.uniform())}      # TODO: your start state
 
-    def observe_features(self, state):                      # TODO: network INPUTS, scaled ~0-1
+    def observe_features(self, state):                      # TODO: network inputs, scaled ~0–1
         return np.array([state["level"], state["t"] / self.horizon], dtype=np.float32)
 
-    def reward(self, state, action):                        # TODO: KPI with a penalty for what you fear
+    def reward(self, state, action):                        # TODO: KPI + penalty for what you fear
         return 1.0 if (action == 0) == (state["level"] < 0.5) else -1.0
 
-    def next_state(self, state, action, rng):               # TODO: simulator rule or next row of your log
+    def next_state(self, state, action, rng):               # TODO: simulator OR next row of a log
         return {"t": state["t"] + 1, "level": float(rng.uniform())}
 
     def step(self, state, action, rng):
@@ -655,9 +759,11 @@ class DeskTemplate:
         return s_next, float(r), done
 
 
+# Friendly alias — same class, stresses "any business" not "store only"
+BusinessDesk = DeskTemplate
+
+
 if __name__ == "__main__":  # pragma: no cover
     store = StoreDesk()
-    check_desk(store)
-    print("manager rule (up to 20):", round(evaluate(store, base_stock_policy(store, 20)), 3))
-    agent = train_agent(store, {"mode": "double", "steps": 1500})
-    print("Double DQN (1,500 steps):", round(evaluate(store, greedy_policy(agent)), 3))
+    out = solve_business(store, base_stock_policy(store, 20), {"mode": "double", "steps": 1500})
+    print("gap vs manager:", round(out["gap"], 3))
