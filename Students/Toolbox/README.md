@@ -73,6 +73,21 @@ print(evaluate(desk, greedy_policy(agent)), measure_optimism(agent, desk))      
 | 5 | Double DQN | `max` over noisy Q is optimistic → online picks, target scores |
 | 6 | Tune one lever | `lr`, `eps_decay_steps`, `sync_every`, `steps`, `hidden`, `gamma` — one at a time, ≥ 2 seeds |
 
+## Reading the source
+
+The toolkit is plain Python under `Students/Toolbox/dat5668/`. Each file maps to one course module (`agent_loop.py`, `rag.py`, `bandits.py`, `mdp.py`, `dp_td.py`, `q_learning.py`, `deep_rl.py`, `hybrid.py`, `project.py`). Lines are annotated for study — start with **`deep_rl.py`** for the desk contract, the eight-step `train_agent` pipeline, max bias, and `done` vs `horizon`.
+
+In a notebook after import:
+
+```python
+from dat5668 import show_source
+show_source(train_agent)     # print full function body
+show_source(StoreDesk)       # print a desk class
+help(dat5668.deep_rl)        # module docstring + symbols
+```
+
+Do not retype course code into your project; call the toolkit and read the source when you need to understand a step.
+
 ## Report checklist
 
 Business problem and data named · family and loop · ≥ 2 approaches · a baseline on the same evaluation days · ≥ 2 seeds (`summarize_runs`) · which rungs helped and why · `done` vs time limit stated · log limits stated (a historical log does not respond to your action) · governance note (checkpoint, audit, privacy, buy vs build) · results explained in your own words.

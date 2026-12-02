@@ -24,21 +24,21 @@ def epsilon_greedy_dict(q_row: dict, epsilon: float, rng) -> object:
     if rng.random() < epsilon:
         keys = list(q_row)
         return keys[rng.integers(len(keys))]
-    return max(q_row, key=q_row.get)
+    return max(q_row, key=q_row.get)  # Exploit: best estimated action at this state
 
 
 def q_update(Q, s, a, r, s_next, alpha, gamma, done=False):
     """Q(s,a) <- Q(s,a) + alpha [ r + gamma max_a' Q(s',a') - Q(s,a) ]."""
-    target = r if done else r + gamma * max(Q[s_next].values())
+    target = r if done else r + gamma * max(Q[s_next].values())  # No bootstrap after a true terminal step
     Q[s][a] += alpha * (target - Q[s][a])
 
 
 def double_q_update(QA, QB, s, a, r, s_next, alpha, gamma, rng, done=False):
     """Coin flip: update one table; it picks a*, the OTHER table scores a* (removes max optimism)."""
     if rng.random() < 0.5:
-        QA, QB = QB, QA
-    a_star = max(QA[s_next], key=QA[s_next].get)
-    target = r if done else r + gamma * QB[s_next][a_star]
+        QA, QB = QB, QA  # Randomly choose which table gets the gradient this step
+    a_star = max(QA[s_next], key=QA[s_next].get)  # Pick with table A (after possible swap)
+    target = r if done else r + gamma * QB[s_next][a_star]  # Score a_star with table B
     QA[s][a] += alpha * (target - QA[s][a])
 
 
@@ -58,11 +58,11 @@ def train_q_table(mdp, start_states, alpha=0.3, gamma=0.7, epsilon=0.5, steps=20
         a = epsilon_greedy_dict(Q[s], epsilon, rng)
         s2, r = mdp.sample(s, a, rng)
         if buffer is None:
-            q_update(Q, s, a, r, s2, alpha, gamma)
+            q_update(Q, s, a, r, s2, alpha, gamma)  # Classic online Q-learning
         else:
             buffer.append((s, a, r, s2))
             for bs, ba, br, bs2 in sample_batch(buffer, batch_size, rng):
-                q_update(Q, bs, ba, br, bs2, alpha, gamma)
+                q_update(Q, bs, ba, br, bs2, alpha, gamma)  # Decorelate updates via random replay
         s = s2
     return Q
 
@@ -73,7 +73,7 @@ def train_double_q_table(mdp, start_states, alpha=0.3, gamma=0.7, epsilon=0.5, s
     QA, QB = _new_table(mdp), _new_table(mdp)
     s = list(start_states)[0]
     for _ in range(steps):
-        avg = {a: (QA[s][a] + QB[s][a]) / 2 for a in mdp.actions}
+        avg = {a: (QA[s][a] + QB[s][a]) / 2 for a in mdp.actions}  # Behavior uses both estimates
         a = epsilon_greedy_dict(avg, epsilon, rng)
         s2, r = mdp.sample(s, a, rng)
         double_q_update(QA, QB, s, a, r, s2, alpha, gamma, rng)

@@ -12,12 +12,12 @@ from collections import defaultdict, deque
 
 import numpy as np
 
-os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
+os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")  # Quieter TensorFlow logs in notebooks
 import tensorflow as tf  # noqa: E402
 from tensorflow import keras  # noqa: E402
 from tensorflow.keras import layers  # noqa: E402
 
-from .common import course_data  # noqa: E402
+from .common import course_data  # noqa: E402  # Locates course CSV paths
 
 __all__ = [
     "check_desk", "evaluate", "measure_optimism",
@@ -31,22 +31,26 @@ __all__ = [
 # Contract test + evaluation
 # =============================================================================
 def check_desk(desk, n_steps: int = 50, seed: int = 0) -> bool:
-    """Test the desk contract. Run on every new desk before training."""
-    rng = np.random.default_rng(seed)
-    problems = []
-    actions = desk.list_actions()
+    """Test the desk contract. Run on every new desk before training.
+
+    ISSUE this catches: broken desks (wrong shapes, NaN rewards, missing horizon) that waste a long train.
+    """
+    rng = np.random.default_rng(seed)                  # reproducible smoke test
+    problems = []                                      # collect every failure; print all at once
+    actions = desk.list_actions()                      # network OUTPUTS must be a non-empty list
     if not actions:
         problems.append("list_actions() is empty")
+    # horizon = max steps per training episode (time limit), NOT the same as done=True
     if getattr(desk, "horizon", 0) < 1:
         problems.append("set desk.horizon = steps per episode (time limit)")
-    state = desk.reset(rng)
-    x = desk.observe_features(state)
+    state = desk.reset(rng)                            # start state of an episode
+    x = desk.observe_features(state)                   # network INPUTS (length must = n_features)
     if np.asarray(x).shape != (desk.n_features,):
         problems.append(f"observe_features shape {np.asarray(x).shape} != ({desk.n_features},)")
     if not np.all(np.isfinite(x)):
         problems.append("observe_features returned NaN/inf")
     for t in range(1, n_steps + 1):
-        out = desk.step(state, int(rng.integers(len(actions))), rng)
+        out = desk.step(state, int(rng.integers(len(actions))), rng)  # random action smoke test
         if len(out) != 3:
             problems.append("step must return (next_state, reward, done)")
             break
@@ -54,16 +58,17 @@ def check_desk(desk, n_steps: int = 50, seed: int = 0) -> bool:
         if not np.isfinite(r):
             problems.append("reward is NaN/inf")
             break
+        # Restart on true terminal OR horizon (continuing store vs season that truly ends)
         if done or t % max(getattr(desk, "horizon", 1), 1) == 0:
             state = desk.reset(rng)
     print(f"check_desk({getattr(desk, 'name', type(desk).__name__)}):",
           "PASS" if not problems else "FIX → " + "; ".join(problems))
-    return not problems
+    return not problems                                # True only if every contract check passed
 
 
 def evaluate(desk, policy, episodes: int = 300, seed: int = 2026) -> float:
     """Average reward per day (total per episode / horizon) of policy(state) -> action. Same seed = same days."""
-    rng = np.random.default_rng(seed)
+    rng = np.random.default_rng(seed)  # Fixed seed → fair comparison across policies
     per_step = []
     for _ in range(episodes):
         state, total, n = desk.reset(rng), 0.0, 0
@@ -71,7 +76,7 @@ def evaluate(desk, policy, episodes: int = 300, seed: int = 2026) -> float:
             state, r, done = desk.step(state, policy(state), rng)
             total += r
             if done:
-                break
+                break  # Season ended early (PricingDesk); store keeps going with done=False
         per_step.append(total / desk.horizon)          # total per episode, scaled per day of the horizon
     return float(np.mean(per_step))
 
@@ -85,7 +90,7 @@ def build_q_network(n_features: int, n_actions: int, hidden=(32, 32), seed: int 
     return keras.Sequential(
         [layers.Input((n_features,), name="features")]
         + [layers.Dense(h, activation="relu", name=f"hidden{i + 1}") for i, h in enumerate(hidden)]
-        + [layers.Dense(n_actions, name="q_values")],
+        + [layers.Dense(n_actions, name="q_values")],  # One output neuron per discrete action
         name="q_network",
     )
 
@@ -93,8 +98,8 @@ def build_q_network(n_features: int, n_actions: int, hidden=(32, 32), seed: int 
 def decide(q_values, epsilon: float, rng) -> int:
     """ε-greedy: explore with probability ε, else the action with the best Q."""
     if rng.random() < epsilon:
-        return int(rng.integers(len(q_values)))
-    return int(np.argmax(q_values))
+        return int(rng.integers(len(q_values)))  # Random action index for exploration
+    return int(np.argmax(q_values))  # Greedy action during exploitation
 
 
 def epsilon_by_step(step: int, start: float = 1.0, end: float = 0.05, decay_steps: int = 3000) -> float:
@@ -106,14 +111,15 @@ class ReplayBuffer:
     """Experience replay: store (x, a, r, x', done); sample random mini-batches."""
 
     def __init__(self, capacity: int, seed: int = 0):
-        self.data = deque(maxlen=capacity)
+        self.data = deque(maxlen=capacity)  # Oldest transitions drop when full
         self.rng = np.random.default_rng(seed)
 
     def store(self, x, a, r, x_next, done):
+        # done is the REAL terminal flag from step — not "episode cut for horizon"
         self.data.append((x, a, r, x_next, float(done)))
 
     def sample_batch(self, batch_size: int):
-        idx = self.rng.integers(0, len(self.data), size=batch_size)
+        idx = self.rng.integers(0, len(self.data), size=batch_size)  # Uniform random indices
         x, a, r, x_next, done = zip(*(self.data[i] for i in idx))
         return (np.stack(x).astype(np.float32), np.array(a, dtype=np.int32), np.array(r, dtype=np.float32),
                 np.stack(x_next).astype(np.float32), np.array(done, dtype=np.float32))
@@ -124,13 +130,14 @@ class ReplayBuffer:
 
 def dqn_targets(rewards, next_q_target, dones, gamma):
     """DQN: the target net picks AND scores the next action."""
+    # max over actions on target net — optimistic when Q estimates are noisy (max bias)
     return rewards + gamma * (1.0 - dones) * next_q_target.max(axis=1)
 
 
 def double_dqn_targets(rewards, next_q_online, next_q_target, dones, gamma):
     """Double DQN: the online net picks the next action, the target net scores it."""
-    best_next = next_q_online.argmax(axis=1)
-    score = next_q_target[np.arange(len(rewards)), best_next]
+    best_next = next_q_online.argmax(axis=1)  # Pick with online (who is learning)
+    score = next_q_target[np.arange(len(rewards)), best_next]  # Score with frozen target
     return rewards + gamma * (1.0 - dones) * score
 
 
@@ -138,12 +145,12 @@ def make_learner(online, lr: float):
     """learn(x, a, y): one gradient step that moves only Q(x, a_taken) toward y."""
     optimizer = keras.optimizers.Adam(learning_rate=lr)
 
-    @tf.function
+    @tf.function  # Compiled graph for speed in the training loop
     def learn(x, actions, targets):
         with tf.GradientTape() as tape:
             q = online(x, training=True)
-            q_taken = tf.gather(q, actions, batch_dims=1)
-            loss = tf.reduce_mean(tf.square(targets - q_taken))
+            q_taken = tf.gather(q, actions, batch_dims=1)  # Only the action we actually took
+            loss = tf.reduce_mean(tf.square(targets - q_taken))  # TD target regression
         grads = tape.gradient(loss, online.trainable_variables)
         optimizer.apply_gradients(zip(grads, online.trainable_variables))
         return loss
@@ -153,7 +160,7 @@ def make_learner(online, lr: float):
 
 def copy_target(online, target):
     """Refresh the frozen grader."""
-    target.set_weights(online.get_weights())
+    target.set_weights(online.get_weights())  # Target net tracks online periodically, not every step
 
 
 CONFIG = dict(
@@ -180,57 +187,59 @@ def train_agent(desk, config=None, probe_states=None, verbose: bool = True, dqn_
     config overrides any CONFIG key. Returns a dict with q_fn, online, history, config, desk, secs.
     dqn_fn / double_fn: plug in YOUR own target functions (same signatures as dqn_targets / double_dqn_targets).
     """
-    dqn_fn = dqn_fn or dqn_targets
-    double_fn = double_fn or double_dqn_targets
-    cfg = dict(CONFIG)
-    cfg.update(config or {})
-    rng = np.random.default_rng(cfg["seed"])
-    n_actions = len(desk.list_actions())
-    online = build_q_network(desk.n_features, n_actions, cfg["hidden"], seed=cfg["seed"])
-    target = build_q_network(desk.n_features, n_actions, cfg["hidden"], seed=cfg["seed"] + 1)
-    copy_target(online, target)
-    learn = make_learner(online, cfg["lr"])
-    q_online = tf.function(lambda x: online(x, training=False))
-    q_target = tf.function(lambda x: target(x, training=False))
-    buffer = ReplayBuffer(cfg["buffer_size"], seed=cfg["seed"])
+    dqn_fn = dqn_fn or dqn_targets                     # default DQN target (or student's TODO 1)
+    double_fn = double_fn or double_dqn_targets         # default Double DQN target (or student's TODO 2)
+    cfg = dict(CONFIG)                                 # start from package defaults
+    cfg.update(config or {})                           # notebook overrides (mode, steps, lr, …)
+    rng = np.random.default_rng(cfg["seed"])           # reproducible acting + desk randomness
+    n_actions = len(desk.list_actions())               # one Q head per legal action
+    online = build_q_network(desk.n_features, n_actions, cfg["hidden"], seed=cfg["seed"])  # learning net
+    target = build_q_network(desk.n_features, n_actions, cfg["hidden"], seed=cfg["seed"] + 1)  # frozen grader
+    copy_target(online, target)                        # identical weights at step 0
+    learn = make_learner(online, cfg["lr"])            # Adam update on taken-action Q only
+    q_online = tf.function(lambda x: online(x, training=False))  # fast Q for acting / Double pick
+    q_target = tf.function(lambda x: target(x, training=False))  # fast Q for scoring y
+    buffer = ReplayBuffer(cfg["buffer_size"], seed=cfg["seed"])  # past (x,a,r,x',done) memory
 
     history = {"step": [], "probe_max_q": [], "loss": [], "episode_reward": []}
     state, ep_r, ep_len, losses, t0 = desk.reset(rng), 0.0, 0, [], time.time()
     for step in range(1, cfg["steps"] + 1):
-        x = desk.observe_features(state)                                       # 1 OBSERVE
-        eps = epsilon_by_step(step, cfg["eps_start"], cfg["eps_end"], cfg["eps_decay_steps"])
-        a = decide(q_online(x[None]).numpy()[0], eps, rng)                     # 2 DECIDE
-        next_state, r, done = desk.step(state, a, rng)                         # 3 ACT
-        buffer.store(x, a, r, desk.observe_features(next_state), done)        # 4 STORE (true done only)
+        x = desk.observe_features(state)                                       # 1 OBSERVE — features in
+        eps = epsilon_by_step(step, cfg["eps_start"], cfg["eps_end"], cfg["eps_decay_steps"])  # explore→exploit
+        a = decide(q_online(x[None]).numpy()[0], eps, rng)                     # 2 DECIDE — ε-greedy action index
+        next_state, r, done = desk.step(state, a, rng)                         # 3 ACT — business transition + reward
+        buffer.store(x, a, r, desk.observe_features(next_state), done)        # 4 STORE — true done flag only
         ep_r, ep_len, state = ep_r + r, ep_len + 1, next_state
-        if done or ep_len >= desk.horizon:                                     # time limit: reset, keep future
+        # ISSUE: treating horizon as done=True wrongly zeros the future in y; we reset without forcing done
+        if done or ep_len >= desk.horizon:                                     # true end OR time limit
             history["episode_reward"].append(ep_r / ep_len)
             state, ep_r, ep_len = desk.reset(rng), 0.0, 0
 
-        if len(buffer) >= cfg["warmup"]:
+        if len(buffer) >= cfg["warmup"]:                                       # wait until memory has enough days
             if cfg["use_replay"]:                                              # 5 SAMPLE_BATCH
-                bx, ba, br, bx_next, bdone = buffer.sample_batch(cfg["batch_size"])
+                bx, ba, br, bx_next, bdone = buffer.sample_batch(cfg["batch_size"])  # random past days
             else:
+                # No replay: learn only from today's transition (correlated, forgets rare days)
                 bx, ba = x[None], np.array([a], dtype=np.int32)
                 br, bx_next = np.array([r], dtype=np.float32), buffer.data[-1][3][None]
                 bdone = np.array([float(done)], dtype=np.float32)
-            grader = q_target if cfg["use_target"] else q_online
-            next_q_target = grader(bx_next).numpy()
+            grader = q_target if cfg["use_target"] else q_online               # frozen key vs moving online
+            next_q_target = grader(bx_next).numpy()                            # Q(s', ·) used to build y
             if cfg["mode"] == "double":                                        # 6 TARGETS
-                y = double_fn(br, q_online(bx_next).numpy(), next_q_target, bdone, cfg["gamma"])  # online PICKS
+                y = double_fn(br, q_online(bx_next).numpy(), next_q_target, bdone, cfg["gamma"])  # pick≠score
             else:
-                y = dqn_fn(br, next_q_target, bdone, cfg["gamma"])
+                y = dqn_fn(br, next_q_target, bdone, cfg["gamma"])             # max on grader (can be optimistic)
             if y is None:
                 raise RuntimeError("Your target function returned None — finish TODO 1 and 2 first.")
-            losses.append(float(learn(bx, ba, y.astype(np.float32))))          # 7 LEARN
+            losses.append(float(learn(bx, ba, y.astype(np.float32))))          # 7 LEARN — move Q(x,a) toward y
 
         if cfg["use_target"] and step % cfg["sync_every"] == 0:
-            copy_target(online, target)                                        # 8 COPY_TARGET
+            copy_target(online, target)                                        # 8 COPY_TARGET — refresh grader
 
         if probe_states is not None and step % cfg["probe_every"] == 0:
             qp = q_online(np.stack([desk.observe_features(s) for s in probe_states])).numpy()
             history["step"].append(step)
-            history["probe_max_q"].append(qp.max(axis=1))
+            history["probe_max_q"].append(qp.max(axis=1))                      # for overestimation plots
             history["loss"].append(float(np.mean(losses[-cfg["probe_every"]:])) if losses else np.nan)
 
     secs = time.time() - t0
@@ -401,13 +410,14 @@ class Scorecard:
 
 def max_bias_demo(n_suppliers=8, n_days=5, n_trials=5000, seed=10, plot=True):
     """Every supplier is truly worth 0. Pick + score with the same noisy averages vs pick with A, score with B."""
+    # ISSUE: Taking max over noisy estimates inflates value (same root cause as DQN max bias).
     rng = np.random.default_rng(seed)
     single, double = [], []
     for _ in range(n_trials):
-        est_a = rng.normal(0.0, 1.0, size=(n_suppliers, n_days)).mean(axis=1)
-        est_b = rng.normal(0.0, 1.0, size=(n_suppliers, n_days)).mean(axis=1)
-        single.append(est_a.max())
-        double.append(est_b[np.argmax(est_a)])
+        est_a = rng.normal(0.0, 1.0, size=(n_suppliers, n_days)).mean(axis=1)  # Noisy score sheet A
+        est_b = rng.normal(0.0, 1.0, size=(n_suppliers, n_days)).mean(axis=1)  # Independent score sheet B
+        single.append(est_a.max())  # Pick best on A and trust that same noise (optimistic)
+        double.append(est_b[np.argmax(est_a)])  # Pick on A, grade on B (honest expectation ~ 0)
     print(f"True value of every supplier:          +0.000")
     print(f"Single estimator  max(A)  reports:      {np.mean(single):+.3f}   <- optimistic")
     print(f"Double estimator  B[argmax(A)] reports: {np.mean(double):+.3f}   <- honest")
@@ -425,8 +435,6 @@ def max_bias_demo(n_suppliers=8, n_days=5, n_trials=5000, seed=10, plot=True):
         except ImportError:
             pass
     return float(np.mean(single)), float(np.mean(double))
-
-
 
 
 def plot_training(agent, title: str = "Training"):
@@ -451,6 +459,15 @@ def plot_training(agent, title: str = "Training"):
 # =============================================================================
 # Example desks
 # =============================================================================
+# done vs horizon (students must state this in the project report):
+#   horizon — max steps per *training* episode; when reached we reset for a new episode but done may stay False
+#             (StoreDesk, ElectronicsDesk: the business keeps running).
+#   done=True — the simulator says the business episode truly ended (PricingDesk: season over or sold out).
+#             Bellman bootstrap uses (1-done): no future value after a real terminal.
+# Desk flavors:
+#   StoreDesk — live simulator, action changes stock, done always False (continuing inventory).
+#   PricingDesk — season simulator, done True ends the season (finite horizon MDP).
+#   ElectronicsDesk — replay of a CSV log; stepping only walks forward in history (action does not change the log).
 def _load_daily_demand(product_line="Home and lifestyle"):
     daily = defaultdict(int)
     with course_data("supermarket-sales.csv").open(encoding="utf-8") as handle:
@@ -458,7 +475,7 @@ def _load_daily_demand(product_line="Home and lifestyle"):
             if (row.get("Product line") or "").strip() == product_line:
                 daily[row["Date"]] += int(float(row["Quantity"]))
     levels, counts = np.unique(np.array(list(daily.values())), return_counts=True)
-    return levels, counts / counts.sum()
+    return levels, counts / counts.sum()  # Empirical demand PMF from real invoices
 
 
 class StoreDesk:
@@ -472,7 +489,7 @@ class StoreDesk:
         self.margin, self.hold, self.stockout = margin, hold, stockout
         self.reward_scale, self.horizon, self.pay_noise = reward_scale, horizon, pay_noise
         self.d_max = int(self.levels.max())
-        self.n_features = 2
+        self.n_features = 2  # stock level and yesterday's demand, both scaled 0–1
 
     def list_actions(self):
         return [f"order {q}" for q in self.order_sizes]
@@ -498,6 +515,7 @@ class StoreDesk:
         r = self.reward(state["stock"], action, demand)
         if self.pay_noise:
             r += self.pay_noise * rng.normal()
+        # Continuing inventory: seasons do not "end" — only horizon cuts training episodes
         return self.next_state(state, action, demand), float(r), False
 
 
@@ -559,7 +577,7 @@ class PricingDesk:
         price = self.price * self.multipliers[action]
         sales = min(state["units"], int(rng.poisson(self.base_demand * self.multipliers[action] ** (-self.elasticity))))
         s_next = {"units": state["units"] - sales, "days_left": state["days_left"] - 1}
-        done = s_next["days_left"] == 0 or s_next["units"] == 0
+        done = s_next["days_left"] == 0 or s_next["units"] == 0  # True terminal: season or stockout
         return s_next, float(self.reward(price, sales, s_next["units"], done)), done
 
 
@@ -603,6 +621,7 @@ class ElectronicsDesk:
 
     def step(self, state, action, rng):
         r = float(REWARDS_DATA[(self.band(self.rows[state["i"]]["inv"]), self.list_actions()[action])])
+        # Next row is fixed history — your action does not change the log (important for project write-ups)
         return {"i": state["i"] + 1, "day": state["day"] + 1}, r, False
 
 

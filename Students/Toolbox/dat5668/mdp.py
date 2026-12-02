@@ -22,7 +22,7 @@ class TabularMDP:
 
     def __init__(self, states, actions, outcomes, name="MDP"):
         self.states, self.actions, self.outcomes_fn, self.name = list(states), list(actions), outcomes, name
-        self._cache = {}
+        self._cache = {}  # Avoid recomputing and re-validating the same (s,a) list
 
     def outcomes(self, s, a):
         key = (s, a)
@@ -36,7 +36,7 @@ class TabularMDP:
 
     def sample(self, s, a, rng):
         out = self.outcomes(s, a)
-        i = rng.choice(len(out), p=[p for p, _, _ in out])
+        i = rng.choice(len(out), p=[p for p, _, _ in out])  # One stochastic branch of the model
         _, s_next, r = out[i]
         return s_next, r
 
@@ -48,10 +48,10 @@ def inventory_mdp(capacity=4, max_order=2, demand_p=None, margin=2.0, hold=0.2, 
     def outcomes(s, a):
         out = []
         for d, p in demand_p.items():
-            started = min(capacity, s + a)
+            started = min(capacity, s + a)  # Inventory after replenishment, capped by shelf space
             sales = min(started, d)
-            left = started - sales
-            missed = max(0, d - started)
+            left = started - sales  # Carrying cost on unsold units
+            missed = max(0, d - started)  # Lost sales when demand exceeds on-hand
             out.append((p, left, margin * sales - hold * left - stockout * missed))
         return out
 
@@ -79,7 +79,7 @@ def run_episode(mdp, policy, start_state, n_steps=5, seed=0, verbose=False):
         history.append(step)
         if verbose:
             print(f"day {t}: s={step['s']} a={step['a']} r={step['r']:+.2f} s'={step['s_next']}")
-        s = step["s_next"]
+        s = step["s_next"]  # Markov property: only current stock matters for the next decision
     return history
 
 

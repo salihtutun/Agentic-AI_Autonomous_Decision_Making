@@ -18,6 +18,7 @@ import numpy as np
 __all__ = ["project_card", "ready", "report_skeleton", "get_json", "post_json", "wealth_path", "max_drawdown",
            "summarize_runs", "FREE_APIS"]
 
+# Starter URLs for live-data projects (tools inside the loop, not the agent itself)
 FREE_APIS = {
     "Frankfurter (FX rates)": "https://api.frankfurter.app/latest?from=USD",
     "Open-Meteo (weather)": "https://api.open-meteo.com/v1/forecast?latitude=38.63&longitude=-90.2&daily=temperature_2m_max",
@@ -112,14 +113,14 @@ def post_json(url, payload, timeout=15, headers=None):
 
 def wealth_path(returns, start=1.0):
     """Cumulative wealth from simple period returns."""
-    return start * np.cumprod(1.0 + np.asarray(returns, dtype=float))
+    return start * np.cumprod(1.0 + np.asarray(returns, dtype=float))  # Compounded portfolio value
 
 
 def max_drawdown(wealth):
     """Largest peak-to-trough fall (negative number, e.g. -0.0561)."""
     w = np.asarray(wealth, dtype=float)
-    peaks = np.maximum.accumulate(w)
-    return float(np.min(w / peaks - 1.0))
+    peaks = np.maximum.accumulate(w)  # Running maximum wealth seen so far
+    return float(np.min(w / peaks - 1.0))  # Worst relative drop from any prior peak
 
 
 def summarize_runs(results: dict):

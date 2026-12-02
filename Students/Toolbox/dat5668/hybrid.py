@@ -14,6 +14,7 @@ from __future__ import annotations
 __all__ = ["hybrid_step", "run_hybrid", "keyword_planner", "simple_controller", "pilot_scorecard", "recommend",
            "governance_note", "check_governance", "SCORECARD_COLUMNS"]
 
+# Standard pilot comparison columns from Session 12 slide deck
 SCORECARD_COLUMNS = ["task_success", "cost_per_case", "latency_s", "safety", "grounding", "kpi"]
 
 
@@ -24,8 +25,8 @@ def hybrid_step(state, message, executor, planner, controller):
     with the accepted params. The planner never releases anything itself.
     """
     proposal = planner(message) if message else {"propose": "none", "params": {}, "reason": "no exception"}
-    decision = controller(proposal, state)
-    action = executor(state, decision.get("params", {}))
+    decision = controller(proposal, state)  # Human or rule gate before any change hits production
+    action = executor(state, decision.get("params", {}))  # Only the executor "acts" on the business system
     return {"state": state, "message": message, "proposal": proposal, "decision": decision, "action": action}
 
 
@@ -64,7 +65,7 @@ def simple_controller(default_params: dict, veto=None):
             return {"accept": True, "params": dict(default_params), "reason": "No override."}
         why = veto(proposal, state) if veto else None
         if why:
-            return {"accept": False, "params": dict(default_params), "reason": why}
+            return {"accept": False, "params": dict(default_params), "reason": why}  # Veto → safe default
         return {"accept": True, "params": dict(proposal.get("params", {})), "reason": proposal.get("reason", "")}
 
     return controller

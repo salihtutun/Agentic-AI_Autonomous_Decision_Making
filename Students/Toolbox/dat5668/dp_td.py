@@ -28,12 +28,12 @@ def value_iteration(mdp, gamma=0.95, tol=1e-9, max_iter=10000):
     V = {s: 0.0 for s in mdp.states}
     for _ in range(max_iter):
         Q = {s: {a: bellman_backup(mdp, V, s, a, gamma) for a in mdp.actions} for s in mdp.states}
-        V_new = {s: max(Q[s].values()) for s in mdp.states}
+        V_new = {s: max(Q[s].values()) for s in mdp.states}  # Best action value at each state
         if max(abs(V_new[s] - V[s]) for s in mdp.states) < tol:
             V = V_new
             break
         V = V_new
-    pi = {s: max(Q[s], key=Q[s].get) for s in mdp.states}
+    pi = {s: max(Q[s], key=Q[s].get) for s in mdp.states}  # Greedy policy from converged Q
     return Q, V, pi
 
 
@@ -42,7 +42,7 @@ def policy_evaluation(mdp, policy, gamma=0.95, tol=1e-9, max_iter=10000):
     act = policy if callable(policy) else (lambda s: policy[s])
     V = {s: 0.0 for s in mdp.states}
     for _ in range(max_iter):
-        V_new = {s: bellman_backup(mdp, V, s, act(s), gamma) for s in mdp.states}
+        V_new = {s: bellman_backup(mdp, V, s, act(s), gamma) for s in mdp.states}  # Bellman for fixed pi
         if max(abs(V_new[s] - V[s]) for s in mdp.states) < tol:
             return V_new
         V = V_new
@@ -51,7 +51,7 @@ def policy_evaluation(mdp, policy, gamma=0.95, tol=1e-9, max_iter=10000):
 
 def policy_iteration(mdp, gamma=0.95):
     """Evaluate, improve, repeat until the policy stops changing. Returns (policy dict, V)."""
-    pi = {s: mdp.actions[0] for s in mdp.states}
+    pi = {s: mdp.actions[0] for s in mdp.states}  # Arbitrary start policy
     while True:
         V = policy_evaluation(mdp, pi, gamma)
         new_pi = {s: max(mdp.actions, key=lambda a: bellman_backup(mdp, V, s, a, gamma)) for s in mdp.states}
@@ -67,7 +67,7 @@ def monte_carlo_evaluation(mdp, policy, start_states, gamma=0.95, episodes=2000,
     the last recorded visit; returns from visits near the cut-off would be too short and biased low."""
     rng = np.random.default_rng(seed)
     act = policy if callable(policy) else (lambda s: policy[s])
-    tail = int(np.ceil(np.log(1e-3) / np.log(gamma))) if gamma < 1 else 200
+    tail = int(np.ceil(np.log(1e-3) / np.log(gamma))) if gamma < 1 else 200  # Extra steps so return is not truncated
     returns = defaultdict(list)
     starts = list(start_states)
     for _ in range(episodes):
@@ -80,7 +80,7 @@ def monte_carlo_evaluation(mdp, policy, start_states, gamma=0.95, episodes=2000,
         G = 0.0
         for t in range(len(traj) - 1, -1, -1):
             s, r = traj[t]
-            G = r + gamma * G
+            G = r + gamma * G  # Discounted return from time t onward
             if t < record_steps:
                 returns[s].append(G)
     return {s: float(np.mean(v)) for s, v in returns.items()}
@@ -95,7 +95,7 @@ def td0_evaluation(mdp, policy, start_states, gamma=0.95, alpha=0.05, steps=5000
     s = starts[0]
     for _ in range(steps):
         s2, r = mdp.sample(s, act(s), rng)
-        V[s] += alpha * (r + gamma * V[s2] - V[s])
+        V[s] += alpha * (r + gamma * V[s2] - V[s])  # One-step bootstrap toward r + gamma V(s')
         s = s2
     return dict(V)
 
