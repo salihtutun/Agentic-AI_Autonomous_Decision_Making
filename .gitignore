@@ -14,3 +14,11 @@ Contents/
 .netlify/
 __pycache__/
 .ipynb_checkpoints/
+
+# Secrets: API keys must come from environment variables, never from files in the repo.
+.env
+.env.*
+*.key
+*.pem
+secrets*
+**/secrets.*
