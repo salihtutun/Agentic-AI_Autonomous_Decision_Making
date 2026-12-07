@@ -9,7 +9,7 @@ sequenceDiagram
     Desk->>LLM: briefing in words plus the Q-values
     LLM-->>Desk: JSON with action and reason
     Desk->>Guard: proposed action
-    Guard-->>Desk: final action. An ADD may become KEEP.
+    Guard-->>Desk: final action. A blocked REMOVE or ADD becomes KEEP.
     Desk->>Human: final action, reason, audit row
-    Human-->>Desk: approve
+    Human-->>Desk: approve (a person, not simulated in class)
     Note over Desk: The real hour happens. We score dollars.

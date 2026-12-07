@@ -727,6 +727,7 @@
     \node[llm,b] (l) at (6.4,0) {\textbf{LLM}\\Gemini API\\JSON reply};
     \node[llm,b] (p) at (10.1,0) {\ttx{parse\_action}\\words $\rightarrow$ action};
     \node[ctrl,b] (g) at (13.8,0) {\ttx{guardrail}\\hard limits};
+    \node[rl,minimum width=3.4cm,minimum height=1.2cm] (a) at (6.4,-2.7) {\textbf{Double DQN}\\advisor};
     \node[font=\small\bfseries,text=washured] at (2.7,1.35) {TODO 1};
     \node[font=\small\bfseries,text=washured] at (10.1,1.35) {TODO 2};
     \node[font=\small\bfseries,text=ctrlorange] at (13.8,1.35) {TODO 3};
@@ -735,11 +736,13 @@
     \draw[flow] (l) -- (p);
     \draw[flow] (p) -- (g);
     \draw[flow] (g.east) -- node[above=2pt,font=\small]{action} ++(1.3,0);
+    \draw[flowd] (a.north) -- node[lab,left=3pt]{Q-values in the prompt (HYBRID only)} (l.south);
+    \node[font=\footnotesize,text=ctrlorange!80!black,align=center] at (13.8,-2.7) {guardrail: enforced in HYBRID;\\only logged for the lone LLM};
   \end{tikzpicture}
   \end{adjustbox}
 
-  \vspace{6mm}
-  \normalsize Each box is one function you write or read. The LLM only \emph{proposes}. The guardrail and the dispatcher stand between the words and the truck.
+  \vspace{3mm}
+  \normalsize Each box is one function you write or read. The LLM only \emph{proposes}. Information flows one way: the Double DQN's numbers go \textbf{into} the LLM's briefing; nothing goes back into the DQN.
 \end{frame}
 
 % =========================================================================================================
@@ -992,9 +995,9 @@
     \draw[flow] (0,-2.59) -- node[lab,above=1pt,midway]{\textcolor{washured}{\textbf{3}}~briefing + Q-values} (6.6,-2.59);
     \draw[flow] (6.6,-3.31) -- node[lab,above=1pt,midway]{\textcolor{washured}{\textbf{4}}~JSON: action + reason} (0,-3.31);
     \draw[flow] (0,-4.03) -- node[lab,above=1pt,midway]{\textcolor{washured}{\textbf{5}}~proposed action} (9.9,-4.03);
-    \draw[flow] (9.9,-4.75) -- node[lab,above=1pt,midway]{\textcolor{washured}{\textbf{6}}~final action (ADD may become KEEP)} (0,-4.75);
+    \draw[flow] (9.9,-4.75) -- node[lab,above=1pt,midway]{\textcolor{washured}{\textbf{6}}~final action (a blocked move becomes KEEP)} (0,-4.75);
     \draw[flow] (0,-5.47) -- node[lab,above=1pt,midway]{\textcolor{washured}{\textbf{7}}~final action + reason + audit row} (13.2,-5.47);
-    \draw[flow] (13.2,-6.19) -- node[lab,above=1pt,midway]{\textcolor{washured}{\textbf{8}}~approve} (0,-6.19);
+    \draw[flow] (13.2,-6.19) -- node[lab,above=1pt,midway]{\textcolor{washured}{\textbf{8}}~approve (a person; not simulated in class)} (0,-6.19);
   \end{tikzpicture}
   \end{adjustbox}
 
@@ -1144,8 +1147,8 @@
   \begin{adjustbox}{max width=\textwidth}\begin{tabular}{L{0.3\textwidth}L{0.6\textwidth}}
     \textbf{Choice} & \textbf{Meaning}\\\hline
     \textbf{LLM} & the LLM releases; a person approves\\
-    \textbf{RL} & the Double DQN releases the frequent move\\
-    \textbf{hybrid} & RL releases the frequent move; the LLM advises; a person approves\\
+    \textbf{RL} & the Double DQN releases the frequent move (\ttx{recommend} calls this hybrid: the LLM still advises)\\
+    \textbf{hybrid} & RL releases the frequent move; the LLM advises or takes exceptions; a person approves what the LLM proposes\\
     \textbf{do not automate} & nobody may release a truck
   \end{tabular}\end{adjustbox}
 
@@ -1180,7 +1183,7 @@
     \node[llm,minimum width=2.4cm,minimum height=1.9cm] (n) at (1.3,-5.6) {\textbf{DO NOT}\\\textbf{AUTOMATE}};
     \node[rl,minimum width=2.6cm,minimum height=1.9cm,text width=2.4cm] (l) at (4.7,-5.6) {\textbf{LLM}\\a person approves};
     \node[human,minimum width=3.3cm,minimum height=1.9cm,text width=3.1cm] (h1) at (8.3,-5.6) {\textbf{HYBRID}\\RL releases;\\a person approves\\the LLM};
-    \node[human,minimum width=3.3cm,minimum height=1.9cm,text width=3.1cm] (h2) at (12.4,-5.6) {\textbf{HYBRID}\\both clear the bar;\\RL frequent,\\LLM rare};
+    \node[human,minimum width=3.5cm,minimum height=1.9cm,text width=3.3cm] (h2) at (12.5,-5.6) {\textbf{HYBRID}\\both clear the bar;\\\mbox{RL: frequent move;}\\LLM: exceptions};
     \draw[flow] (q1.west) -| node[nolab,pos=0.2,above=1pt]{no} (q2.north);
     \draw[flow] (q1.east) -| node[yeslab,pos=0.2,above=1pt]{yes} (q3.north);
     \draw[flow] (q2.south) -- ++(0,-0.65) -| node[nolab,pos=0.2,above=1pt]{no} (n.north);
@@ -1213,7 +1216,7 @@
 \begin{frame}{Apply \ttx{recommend} to our scorecard}
   \small
   \begin{block}{Result on this window}
-    \small \textbf{RECOMMENDATION: hybrid.} Reason: both clear the bar. The RL policy releases the frequent move, the LLM advises, and a person approves.
+    \small \textbf{RECOMMENDATION: hybrid.} The notebook prints: ``Both clear the bar: RL on the frequent move, the LLM on exceptions and reasons, a person approves.''
   \end{block}
 
   \vspace{3mm}
@@ -1334,36 +1337,39 @@
 \end{frame}
 
 % =========================================================================================================
-\begin{frame}{Six pieces, one function: \ttx{llm\_decide}}
+\begin{frame}{The pieces and how they connect}
   \centering
-  \begin{adjustbox}{max width=\textwidth,max height=0.6\textheight,center}
+  \begin{adjustbox}{max width=\textwidth,max height=0.56\textheight,center}
   \begin{tikzpicture}[font=\small]
-    \tikzset{b/.style={minimum width=2.8cm,minimum height=1.5cm}}
+    \tikzset{b/.style={minimum width=2.8cm,minimum height=1.4cm}}
     \node[llm,b] (t) at (3.0,0) {\ttx{observe\_text}\\numbers $\rightarrow$ words};
-    \node[llm,b] (c) at (6.7,0) {\ttx{call\_llm}\\words $\rightarrow$ words};
+    \node[llm,b] (c) at (6.7,0) {\ttx{gemini\_reply}\\words $\rightarrow$ words};
     \node[llm,b] (p) at (10.4,0) {\ttx{parse\_action}\\words $\rightarrow$ action};
-    \node[ctrl,b] (g) at (14.1,0) {\ttx{guardrail}\\hard limits};
-    \node[box,b,dashed,draw=gray!80,line width=1.3pt] (st) at (6.7,-2.6) {\ttx{stand\_in}\\a plain rule};
+    \node[box,b,dashed,draw=gray!80,line width=1.3pt] (st) at (6.7,-2.5) {\ttx{local\_reply}\\stand-in rule};
+    \node[rl,b] (a) at (1.2,-2.5) {\ttx{advice\_text}\\DQN Q-values};
+    \node[ctrl,b] (g) at (14.6,0) {\ttx{guardrail}\\hard limits};
     \begin{scope}[on background layer]
-      \node[draw=washured!70,fill=llmfill!25,rounded corners=6pt,line width=1pt,fit=(t)(c)(p)(g)(st),inner sep=3mm] (band) {};
+      \node[draw=washured!70,fill=llmfill!25,rounded corners=6pt,line width=1pt,fit=(t)(c)(p)(st)(a),inner sep=3mm] (band) {};
     \end{scope}
-    \node[anchor=south west,font=\small\bfseries,text=washured] at (band.north west) {\ttx{llm\_decide(s)}};
-    \draw[flow] (-1.4,0) -- node[above=2pt,pos=0.3]{state $s$} (t.west);
+    \node[anchor=south west,font=\small\bfseries,text=washured] at (band.north west) {\ttx{llm\_decide(row, bikes, advice)}};
+    \node[anchor=south,font=\small\bfseries,text=ctrlorange!80!black] at (g.north) {in \ttx{llm\_policy}};
+    \draw[flow] (-2.6,0) -- node[above=2pt,pos=0.22]{row, bikes} (t.west);
     \draw[flow] (t) -- (c);
     \draw[flow] (c) -- (p);
     \draw[flow] (p) -- (g);
-    \draw[flow] (g.east) -- node[above=2pt]{action} ++(1.4,0);
+    \draw[flow] (g.east) -- node[above=2pt]{action} ++(1.3,0);
+    \draw[flowd] (a.east) -| node[lab,pos=0.25,above=2pt]{hybrid} (4.85,-0.1);
     \draw[flowd] (c.south) -- node[lab,right=2pt]{no key} (st.north);
     \draw[flowd] (st.east) -| (p.south);
   \end{tikzpicture}
   \end{adjustbox}
 
-  \vspace{3mm}
+  \vspace{2mm}
   \small
-  \begin{tabular}{L{0.24\textwidth}L{0.68\textwidth}}
-    \textbf{You write:} & \ttx{observe\_text}, \ttx{parse\_action}, \ttx{guardrail}\\
-    \textbf{Given:} & \ttx{call\_llm} and \ttx{llm\_decide} (STOP 6)\\
-    \textbf{Your project:} & all six pieces, copied from the template
+  \begin{tabular}{L{0.17\textwidth}L{0.78\textwidth}}
+    \textbf{You write:} & \ttx{observe\_text}, \ttx{parse\_action}, \ttx{guardrail} \ (TODO 1--3)\\
+    \textbf{Given:} & \ttx{gemini\_reply}, \ttx{local\_reply}, \ttx{advice\_text}, \ttx{llm\_decide}, \ttx{llm\_policy} \ (STOP 6--7)\\
+    \textbf{Your project:} & copy them all from \ttx{LLM-Decide-Template.py}: same names, same code
   \end{tabular}
 \end{frame}
 
@@ -1380,18 +1386,18 @@
   \end{adjustbox}
 
   \vspace{4mm}
-  \small Write one line for each. These three answers become \ttx{ACTIONS}\,/\,\ttx{SAFE}, \ttx{observe\_text} and \ttx{guardrail}. The fourth question is the one we always ask: \textbf{which simple rule must the LLM beat?}
+  \small Write one line for each. These three answers become \ttx{ACTIONS} (KEEP is the do-nothing), \ttx{observe\_text} and \ttx{guardrail}. The fourth question is the one we always ask: \textbf{which simple rule must the LLM beat?}
 \end{frame}
 
 % =========================================================================================================
 \begin{frame}[fragile]{Step 1: your constants and \ttx{observe\_text}}
-  \small \textbf{Write the briefing a human dispatcher would want.} Facts only, in the project's own words.
+  \small \textbf{Write the briefing a human dispatcher would want.} Facts only, known \textbf{now}.
   \vspace{1mm}
-  \lstinputlisting[linerange={9-11},firstnumber=9,basicstyle=\ttfamily\fontsize{9}{11}\selectfont]{LLM-Decide-Template.py}
+  \lstinputlisting[linerange={13-15},firstnumber=13,basicstyle=\ttfamily\fontsize{8}{9.6}\selectfont]{LLM-Decide-Template.py}
   \vspace{1mm}
-  \lstinputlisting[linerange={14-21},firstnumber=14,basicstyle=\ttfamily\fontsize{9}{11}\selectfont]{LLM-Decide-Template.py}
+  \lstinputlisting[linerange={22-34},firstnumber=22,basicstyle=\ttfamily\fontsize{7.5}{9}\selectfont]{LLM-Decide-Template.py}
   \vspace{1mm}
-  \scriptsize\textbf{Output for one state:} \texttt{Station X, Tuesday 17:00. Bikes now: 12 of 42 docks. - Typical net change next two hours: -32, then -9. A truck moves 10 bikes. Choose REMOVE, KEEP, ADD.}
+  \scriptsize\textbf{Output for the real Tue 17:00 hour:} \texttt{Station X, Tuesday 17:00. Bikes now: 12 of 42 docks (29\% full). - Last hour: 18 rentals, 3 returns. \dots}
 \end{frame}
 
 % =========================================================================================================
@@ -1427,68 +1433,67 @@
 
 % =========================================================================================================
 \begin{frame}[fragile]{Step 2: the system prompt}
-  \small The prompt is the job description. It has six parts, marked in the comments:
+  \small The prompt is the job description. Its six parts are marked in the comments:
   \vspace{1mm}
-  \lstinputlisting[linerange={24-32},firstnumber=24,basicstyle=\ttfamily\scriptsize]{LLM-Decide-Template.py}
-  \vspace{2mm}
+  \lstinputlisting[linerange={38-52},firstnumber=38,basicstyle=\ttfamily\fontsize{7}{8.3}\selectfont]{LLM-Decide-Template.py}
+  \vspace{1mm}
+  \footnotesize \textbf{Say that both failures cost money} (a prompt that only warns about trucks pushes the model toward KEEP). \textbf{JSON only}, \ttx{temperature} 0, and \textbf{one short reason} from the given numbers: our audit trail.
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}[fragile]{Step 3a: \ttx{gemini\_reply}, key and cache}
+  \lstinputlisting[linerange={55-69},firstnumber=55,basicstyle=\ttfamily\fontsize{7.5}{9}\selectfont]{LLM-Decide-Template.py}
+  \vspace{1mm}
   \small
   \begin{itemize}
-    \item \textbf{Say that both failures cost money.} A prompt that only warns about trucks can push the model toward KEEP.
-    \item \textbf{Ask for JSON only} and set \ttx{temperature} to 0, so the same briefing gives the same answer.
-    \item \textbf{Ask for one short reason} that uses only the given numbers. That is our audit trail.
+    \item \textbf{Key} from an environment variable or Colab Secrets. Never printed, never saved in a file.
+    \item \textbf{Cache}: the same briefing never costs twice. \textbf{Counters} say how many replies were Gemini, cached, stand-in or invalid.
   \end{itemize}
 \end{frame}
 
 % =========================================================================================================
-\begin{frame}[fragile]{Step 3a: \ttx{call\_llm}, key and cache}
-  \lstinputlisting[linerange={35-49},firstnumber=35,basicstyle=\ttfamily\scriptsize]{LLM-Decide-Template.py}
+\begin{frame}[fragile]{Step 3b: \ttx{gemini\_reply}, send and retry}
+  \lstinputlisting[linerange={70-89},firstnumber=70,basicstyle=\ttfamily\fontsize{7}{8.2}\selectfont]{LLM-Decide-Template.py}
   \vspace{1mm}
-  \small
-  \begin{itemize}
-    \item \textbf{Key} from an environment variable or Colab Secrets. It is never printed and never saved in a file.
-    \item \textbf{Cache}: the same briefing never costs twice, and the class sees the same answers.
-  \end{itemize}
+  \small A real reply is timed and cached, then returned as text.
 \end{frame}
 
 % =========================================================================================================
-\begin{frame}[fragile]{Step 3b: \ttx{call\_llm}, send and retry}
-  \lstinputlisting[linerange={50-66},firstnumber=50,basicstyle=\ttfamily\fontsize{7.5}{9}\selectfont]{LLM-Decide-Template.py}
-  \vspace{1mm}
-  \scriptsize \textbf{Three outcomes:} a reply (string) \quad\textperiodcentered\quad \ttx{None} for no key, a refused call or a bad status \quad\textperiodcentered\quad wait and retry when the server is busy (429, 503).
+\begin{frame}[fragile]{Step 3c: \ttx{gemini\_reply}, when the call fails}
+  \lstinputlisting[linerange={90-97},firstnumber=90,basicstyle=\ttfamily\fontsize{9}{11}\selectfont]{LLM-Decide-Template.py}
+  \vspace{3mm}
+  \small \textbf{Three outcomes:} a reply (string, and its latency is timed) \quad\textperiodcentered\quad \ttx{None} for no key, a refused call or a bad status \quad\textperiodcentered\quad wait and retry when the server is busy (429, 503).
 \end{frame}
 
 % =========================================================================================================
-\begin{frame}[fragile]{Step 3c: no key? a stand-in}
-  \lstinputlisting[linerange={68-71},firstnumber=68,basicstyle=\ttfamily\fontsize{9}{11}\selectfont]{LLM-Decide-Template.py}
-  \vspace{2mm}
+\begin{frame}[fragile]{Step 3d: no key? \ttx{local\_reply}, the stand-in}
+  \lstinputlisting[linerange={101-112},firstnumber=101,basicstyle=\ttfamily\fontsize{7.5}{9}\selectfont]{LLM-Decide-Template.py}
+  \vspace{1mm}
   \small
   \begin{itemize}
-    \item The stand-in returns the \textbf{same JSON format}, so the rest of the pipeline cannot tell the difference. \textbf{You can}: \ttx{source} is \ttx{"stand-in"}.
-    \item Write \textbf{your own} rule here (it is the line marked \ttx{<-- YOURS}).
+    \item It returns the \textbf{same JSON format}, so the pipeline cannot tell the difference. \textbf{You can}: \ttx{source} is \ttx{"stand-in"}.
+    \item In the hybrid it follows the advisor when the stock looks fine. Write \textbf{your own} rule here.
+    \item \textcolor{washured}{\textbf{A stand-in result is a rule, not an LLM.}} Never write ``the LLM won'' when the source says stand-in.
   \end{itemize}
-  \begin{alertblock}{A stand-in result is a rule, not an LLM}
-    \small Never write ``the LLM won'' when the source column says stand-in.
-  \end{alertblock}
 \end{frame}
 
 % =========================================================================================================
 \begin{frame}[fragile]{Step 4: \ttx{parse\_action}, words to action}
-  \lstinputlisting[linerange={74-84},firstnumber=74,basicstyle=\ttfamily\scriptsize]{LLM-Decide-Template.py}
+  \lstinputlisting[linerange={124-134},firstnumber=124,basicstyle=\ttfamily\fontsize{8}{9.6}\selectfont]{LLM-Decide-Template.py}
   \vspace{1mm}
   \small \textbf{CHECK together:} it must handle all \textbf{eight} replies: clean JSON, lower case, code fences, a missing reason, plain prose, \ttx{TELEPORT}, broken JSON, and \ttx{None}. The first three give ADD or REMOVE; anything we cannot trust gives \textbf{KEEP}.
 \end{frame}
 
 % =========================================================================================================
 \begin{frame}[fragile]{Step 5: \ttx{guardrail}, your hard limits}
-  \lstinputlisting[linerange={87-92},firstnumber=87,basicstyle=\ttfamily\fontsize{9}{11}\selectfont]{LLM-Decide-Template.py}
+  \lstinputlisting[linerange={138-145},firstnumber=138,basicstyle=\ttfamily\fontsize{7.5}{9}\selectfont]{LLM-Decide-Template.py}
   \vspace{2mm}
   \begin{columns}[T]
     \column{0.52\textwidth}
-    \small\textbf{How to choose your limits}
+    \footnotesize\textbf{How to choose your limits}
     \begin{enumerate}
-      \item What is the \textbf{worst thing} one wrong action can do?
-      \item Turn it into a \textbf{number}: a floor, a ceiling, a budget.
-      \item The safe action is \textbf{never} blocked.
+      \item The \textbf{worst thing} one wrong action can do, as a \textbf{number}: a floor, a ceiling, a budget.
+      \item The do-nothing action (KEEP) is \textbf{never} blocked.
       \item Log \textbf{every block} with its reason.
     \end{enumerate}
     \column{0.44\textwidth}
@@ -1500,56 +1505,33 @@
 
 % =========================================================================================================
 \begin{frame}[fragile]{Step 6: \ttx{llm\_decide}, the glue}
-  \lstinputlisting[linerange={95-103},firstnumber=95,basicstyle=\ttfamily\fontsize{9}{11}\selectfont]{LLM-Decide-Template.py}
-  \vspace{2mm}
-  \small
-  \begin{tabular}{L{0.18\textwidth}L{0.72\textwidth}}
-    \ttx{action} & what we do after the guardrail\\
-    \ttx{proposed} & what the model asked for (so we can count how often we blocked it)\\
-    \ttx{reason}, \ttx{blocked} & the model's sentence and the guardrail's reason, for the audit log\\
-    \ttx{source}, \ttx{briefing} & Gemini or stand-in, and the exact text the model read
-  \end{tabular}
+  \lstinputlisting[linerange={149-165},firstnumber=149,basicstyle=\ttfamily\fontsize{7.5}{9}\selectfont]{LLM-Decide-Template.py}
+  \vspace{1mm}
+  \small Returns \ttx{(action, reason, source, briefing)}. \textbf{No guardrail here}: \ttx{llm\_policy} applies it next, so we can enforce it (HYBRID) or only log it (lone LLM).
 \end{frame}
 
 % =========================================================================================================
-\begin{frame}[fragile]{Step 7: plug it in and score it}
-  \small \textbf{One policy, same slot as every baseline:}
-  \vspace{1mm}
-\begin{lstlisting}
-def policy(t, state):                       # same slot as every other policy
-    out = llm_decide(state)
-    AUDIT.append({"t": t, **out})           # one audit row per hour
-    return ACTIONS.index(out["action"])
-
-RUNS["LLM brain"] = run_policy(window, policy)   # same hours, same money
+\begin{frame}[fragile]{Step 7: \ttx{llm\_policy}, plug it in and score it}
+  \lstinputlisting[linerange={169-184},firstnumber=169,basicstyle=\ttfamily\fontsize{7.5}{9}\selectfont]{LLM-Decide-Template.py}
+\begin{lstlisting}[basicstyle=\ttfamily\fontsize{7.5}{9}\selectfont,numbers=none]
+RUNS["LLM brain"] = run_policy(WINDOW, llm_policy(WINDOW, Q_WIN, False, False, AUDIT_LLM))
+RUNS["HYBRID"]    = run_policy(WINDOW, llm_policy(WINDOW, Q_WIN, True, True, AUDIT_HYB))
 \end{lstlisting}
-  \vspace{1mm}
-  \small
-  \begin{itemize}
-    \item \ttx{run\_policy} is the bike notebook's loop. In your project use \textbf{your} loop, but keep the \textbf{same hours and the same money} for every agent.
-    \item Add one row to your scorecard and compare with the \textbf{best simple rule}.
-    \item Print the \textbf{audit table}: time, state, proposed, final, blocked, source, reason.
-  \end{itemize}
+  \scriptsize Same hours and same money as every baseline. In your project use \textbf{your} loop, add one scorecard row, and compare with the \textbf{best simple rule}.
 \end{frame}
 
 % =========================================================================================================
 \begin{frame}[fragile]{Optional: give the LLM a tool (an advisor)}
-  \small If you have a trained model, a forecast, or a rule that returns numbers, append its answer to the briefing:
+  \small If you have a trained model, a forecast, or a rule that returns numbers, add its answer to the briefing:
   \vspace{1mm}
-\begin{lstlisting}
-def advice_text(q):                         # q = scores from your model (NumPy)
-    best = ACTIONS[q.argmax()]
-    return (f"\nAdvisor tool: scores REMOVE {q[0]:+.2f}, KEEP {q[1]:+.2f}, "
-            f"ADD {q[2]:+.2f} -> it prefers {best}. "
-            "The advisor can be wrong; you decide.")
-
-text = observe_text(s) + advice_text(q)     # then call_llm(text) as before
+  \lstinputlisting[linerange={116-120},firstnumber=116,basicstyle=\ttfamily\fontsize{8}{9.6}\selectfont]{LLM-Decide-Template.py}
+\begin{lstlisting}[basicstyle=\ttfamily\fontsize{8}{9.6}\selectfont,numbers=none]
+action, reason, source, text = llm_decide(row, bikes, advice=Q_WIN[t, bikes])
 \end{lstlisting}
-  \vspace{1mm}
   \small
   \begin{itemize}
-    \item In the bike run the brain agreed with the advisor in \textbf{79\%} of hours and still wrote its own reason.
-    \item Whether the advisor \textbf{helps} is an empirical question. The scorecard answers it: LLM alone $+\$9$, with advisor and guardrail $+\$54$ over the best rule (one Tuesday).
+    \item The arrow goes one way: the advisor's numbers go \textbf{into} the prompt. The LLM decides; the DQN is not retrained.
+    \item In the bike run the brain agreed with the advisor in \textbf{79\%} of hours. LLM alone $+\$9$, with advisor and guardrail $+\$54$ over the best rule (one Tuesday).
   \end{itemize}
 \end{frame}
 
@@ -1562,10 +1544,10 @@ text = observe_text(s) + advice_text(q)     # then call_llm(text) as before
     0 & fill the three questions, in pairs & 3 min & one line for each\\
     1 & write \ttx{observe\_text} for your project & 4 min & two briefings, no date, no name\\
     2 & edit the system prompt & 2 min & says both failures cost money\\
-    3 & run \ttx{call\_llm} (or the stand-in) & 1 min & source column says which\\
+    3 & run \ttx{gemini\_reply} (or \ttx{local\_reply}) & 1 min & source column says which\\
     4 & test \ttx{parse\_action} & 3 min & all 8 cases correct\\
     5 & write your \ttx{guardrail} limits & 3 min & limit cases pass\\
-    6--7 & glue, policy, scorecard row & project work & beats the best rule, or we say it does not
+    6--7 & \ttx{llm\_decide}, \ttx{llm\_policy}, scorecard row & project work & beats the best rule, or we say it does not
   \end{tabular}
   \end{adjustbox}
 
@@ -1580,7 +1562,7 @@ text = observe_text(s) + advice_text(q)     # then call_llm(text) as before
 \end{frame}
 
 % =========================================================================================================
-\begin{frame}{The same six pieces in other projects}
+\begin{frame}{The same pieces in other projects}
   \footnotesize
   \begin{adjustbox}{max width=\textwidth}
   \begin{tabular}{L{0.15\textwidth}L{0.17\textwidth}L{0.27\textwidth}L{0.24\textwidth}L{0.1\textwidth}}

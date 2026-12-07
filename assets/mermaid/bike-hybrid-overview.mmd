@@ -1,0 +1,21 @@
+flowchart TB
+    S["Same 24 hours, same money<br/>each hour: features plus bikes now"]
+    S --> A1["Double DQN alone<br/>picks the top Q-value"]
+    S --> A2["LLM brain alone<br/>reads the briefing in words<br/>guardrail only logged"]
+    S --> Q["Double DQN advisor<br/>trained once on past months, not retrained"]
+    S --> A3["HYBRID: LLM brain<br/>reads the briefing plus the advisor's Q-values<br/>guardrail enforced"]
+    Q -->|"Q-values go into the prompt (one way)"| A3
+    A1 --> SC["One scorecard: dollars, safety, grounding, latency"]
+    A2 --> SC
+    A3 --> SC
+    SC --> R["recommend: which family may release a truck<br/>a person approves every move"]
+    classDef rl fill:#D6E8F7,stroke:#1F4E79,stroke-width:2px,color:#111111
+    classDef llm fill:#FADBD8,stroke:#A51417,stroke-width:2px,color:#111111
+    classDef hyb fill:#FADBD8,stroke:#A51417,stroke-width:3px,color:#111111
+    classDef out fill:#D5F5E3,stroke:#2F5D50,stroke-width:2px,color:#111111
+    classDef inp fill:#E9ECFF,stroke:#555555,stroke-width:2px,color:#111111
+    class S inp
+    class A1,Q rl
+    class A2 llm
+    class A3 hyb
+    class SC,R out
