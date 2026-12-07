@@ -1,0 +1,6 @@
+flowchart LR
+    M["STATION: real Citi Bike trips and weather"] -->|"state s: bikes now, hour, recent and typical flows, weather"| D{"DECIDE"}
+    D -->|"path 1: Double DQN reads numbers"| A["ACTION: REMOVE, KEEP or ADD 10 bikes"]
+    D -->|"path 2: LLM brain reads words"| A
+    A -->|"the truck moves bikes, then riders rent and return"| M
+    M -->|"reward r: dollars after truck cost, next state s prime"| D

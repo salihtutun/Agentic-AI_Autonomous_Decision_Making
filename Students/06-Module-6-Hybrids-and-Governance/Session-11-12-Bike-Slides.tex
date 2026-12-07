@@ -1,0 +1,1723 @@
+% ---------------------------------------------------------------------------------------------------------
+% DAT 5668 · Sessions 11-12 · The LLM agent is the brain: bike rebalancing in Jersey City (80 minutes)
+% Full explanation deck. Read it top to bottom; every step has a worked example with real numbers.
+% Companion notebook: Session-11-12-Bike.ipynb (students) and Session-11-12-Bike-Solutions-with-outputs.ipynb.
+% Numbers on the result slides come from the executed notebook (Gemini run, 24-hour LLM window).
+% Build: tectonic Session-11-12-Bike-Slides.tex   (needs the folder Session-11-12-Bike-figs/ next to this file)
+% Diagrams are TikZ, so the PDF needs no internet.
+% ---------------------------------------------------------------------------------------------------------
+\documentclass[aspectratio=169,12pt]{beamer}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{array}
+\usepackage{adjustbox}
+\usepackage{graphicx}
+\usepackage{listings}
+\lstset{language=Python,basicstyle=\ttfamily\scriptsize,commentstyle=\color{gray},
+  keywordstyle=\color{rlblue}\bfseries,stringstyle=\color{humangreen},breaklines=true,
+  showstringspaces=false,frame=single,rulecolor=\color{gray!50},backgroundcolor=\color{gray!6},
+  columns=fullflexible,keepspaces=true,numbers=left,numberstyle=\tiny\color{gray},
+  numbersep=4pt,xleftmargin=10pt,aboveskip=1pt,belowskip=0pt}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc,shapes.geometric}
+
+% ----- colours: WashU red + the same palette as the notebook diagrams -----------------------------------
+\definecolor{washured}{HTML}{A51417}
+\definecolor{rlblue}{HTML}{1F4E79}
+\definecolor{ctrlorange}{HTML}{C45C26}
+\definecolor{humangreen}{HTML}{2F5D50}
+\definecolor{llmfill}{HTML}{FADBD8}
+\definecolor{rlfill}{HTML}{D6EAF8}
+\definecolor{ctrlfill}{HTML}{FDEBD0}
+\definecolor{humanfill}{HTML}{D5F5E3}
+\definecolor{boxfill}{HTML}{ECECFF}
+
+\usetheme{default}
+\usecolortheme[named=washured]{structure}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}{%
+  \hfill\small\color{gray}DAT 5668 \textperiodcentered{} Sessions 11--12 \hspace{1em} \insertframenumber\hspace{1em}\vspace{0.5em}}
+\setbeamerfont{frametitle}{series=\bfseries,size=\LARGE}
+\setbeamercolor{frametitle}{fg=washured}
+\setbeamertemplate{itemize items}[circle]
+\setbeamertemplate{blocks}[rounded][shadow=false]
+\setbeamercolor{block title}{bg=rlblue,fg=white}
+\setbeamercolor{block body}{bg=rlfill!35,fg=black}
+\setbeamercolor{block title alerted}{bg=washured,fg=white}
+\setbeamercolor{block body alerted}{bg=llmfill!45,fg=black}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{R}[1]{>{\raggedleft\arraybackslash}p{#1}}
+\newcommand{\ttx}[1]{\texttt{#1}}
+\newcommand{\hl}[1]{\textcolor{washured}{\textbf{#1}}}
+
+% ----- TikZ styles shared by every diagram ---------------------------------------------------------------
+\tikzset{
+  >={Stealth[length=3.8mm,width=3.2mm]},
+  box/.style={rectangle,rounded corners=4pt,draw=gray!80,line width=1pt,fill=boxfill,align=center,minimum height=10mm,inner sep=5pt,font=\small},
+  llm/.style={box,fill=llmfill,draw=washured,line width=1.6pt},
+  rl/.style={box,fill=rlfill,draw=rlblue,line width=1.6pt},
+  ctrl/.style={box,fill=ctrlfill,draw=ctrlorange,line width=1.6pt},
+  human/.style={box,fill=humanfill,draw=humangreen,line width=1.6pt},
+  flow/.style={->,line width=1.7pt,draw=black!85},
+  flowd/.style={->,line width=1.7pt,draw=black!60,dash pattern=on 5pt off 3pt},
+  yeslab/.style={font=\small\bfseries,text=humangreen,fill=white,inner sep=2pt},
+  nolab/.style={font=\small\bfseries,text=washured,fill=white,inner sep=2pt},
+  lab/.style={font=\small,fill=white,inner sep=2pt}
+}
+
+\title{The LLM agent is the brain}
+\subtitle{Rebalancing bikes in Jersey City: build it (Session 11), then evaluate it (Session 12)}
+\author{Salih Tutun, PhD}
+\institute{DAT 5668 \textperiodcentered{} Agentic AI: Autonomous Decision-Making}
+\date{}
+
+\begin{document}
+
+% =========================================================================================================
+\begin{frame}[plain]
+  \vspace{2mm}
+  \begin{center}
+    {\color{washured}\Huge\bfseries The LLM agent is the brain}\\[4mm]
+    {\LARGE Build it (Session 11), then evaluate it (Session 12)}\\[5mm]
+    {\Large Rebalancing Citi Bike docks with \textbf{REMOVE / KEEP / ADD}}\\[1mm]
+    {\large real trips, real weather, real station}\\[5mm]
+    \large Salih Tutun, PhD \quad\textperiodcentered\quad DAT 5668 \quad\textperiodcentered\quad Module 6 \quad\textperiodcentered\quad 80 minutes\\[6mm]
+    \normalsize\color{gray}Teaching example. No truck is ever sent. A dispatcher approves every move.
+  \end{center}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{What you will be able to do by the end}
+  \begin{enumerate}\Large\setlength\itemsep{4mm}
+    \item \textbf{Explain} a business problem as one decision, one state, one reward.
+    \item \textbf{Beat} simple rules on the same hours, with the same money.
+    \item \textbf{Read} a learning curve and say whether the agent learned.
+    \item \textbf{Build} an LLM decision step with a safe default and a guardrail.
+    \item \textbf{Recommend} who may release an action, and say what the evidence cannot prove.
+  \end{enumerate}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Run of show --- 80 minutes}
+  \centering\normalsize
+  \begin{tabular}{R{0.14\textwidth}L{0.62\textwidth}L{0.18\textwidth}}
+    \textbf{Minutes} & \textbf{Block} & \textbf{Notebook}\\\hline
+    8 & Real data and the state (no look-ahead) & STOP 0, 0b\\
+    8 & DEFINE the station desk, baselines first & STOP 1, 2\\
+    10 & KEEP Session 10: train, convergence plot, explain & STOP 3, 4, 4a\\
+    20 & LLM brain: TODO 1 words in, TODO 2 words out, TODO 3 guardrail & STOP 5--7\\
+    4 & Money scorecard, where the money comes from & STOP 8, 8b\\\hline
+    8 & One scorecard for both families (vote first) & STOP 9a\\
+    10 & TODO 4: write \ttx{recommend}, apply it & STOP 9b\\
+    6 & Governance note and failure clinic & STOP 10, 11\\
+    6 & Business change, final project, framework card & STOP 12, 13
+  \end{tabular}
+
+  \vspace{4mm}
+  \normalsize Part A (Session 11) $\approx$ 50 minutes. Part B (Session 12) $\approx$ 30 minutes.
+  Cells marked ``skip if late'' can be run by the instructor afterwards.
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{How to read these slides}
+  \begin{columns}[T]
+    \column{0.52\textwidth}
+    \begin{block}{Colours mean roles}
+      \normalsize
+      \begin{tabular}{L{0.2\textwidth}L{0.7\textwidth}}
+        \hl{Red} & the \textbf{LLM}: reads words, proposes an action\\[2mm]
+        \textcolor{rlblue}{\textbf{Blue}} & the \textbf{Double DQN}: reads numbers, gives Q-values\\[2mm]
+        \textcolor{ctrlorange}{\textbf{Orange}} & the \textbf{guardrail}: a hard rule, can only block\\[2mm]
+        \textcolor{humangreen}{\textbf{Green}} & the \textbf{dispatcher} (a person): releases
+      \end{tabular}
+    \end{block}
+    \column{0.44\textwidth}
+    \begin{block}{Notebook words}
+      \normalsize
+      \textbf{STOP} wait for the instructor\\[2mm]
+      \textbf{RUN WITH ME} already written, run it\\[2mm]
+      \textbf{FILL} guess with a neighbour, then type\\[2mm]
+      \textbf{TODO} you write it, then CHECK\\[2mm]
+      \textbf{CHECK} PASS or NOT YET
+    \end{block}
+  \end{columns}
+  \vspace{3mm}
+  \normalsize Every number on these slides is either a \textbf{real data fact} or a \textbf{stated assumption}. Assumptions are labelled.
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Where we are on the course map}
+  \centering
+  \begin{adjustbox}{max width=\textwidth,max height=0.72\textheight,center}
+  \begin{tikzpicture}[font=\small]
+    \tikzset{c/.style={box,minimum width=2.3cm,minimum height=1.3cm}}
+    \node[c] (s1) at (1.5,4.6) {S1--2\\Tool loop};
+    \node[c] (s3) at (4.3,4.6) {S3\\RAG, reviewer};
+    \node[c] (s4) at (1.5,2.3) {S4\\Bandits};
+    \node[c] (s5) at (4.3,2.3) {S5--6\\MDP};
+    \node[c] (s78) at (7.1,2.3) {S7--8\\Q-learning\\+ replay};
+    \node[c] (s9) at (9.9,2.3) {S9\\Deep Q\\(Keras)};
+    \node[c] (s10) at (12.7,2.3) {S10\\Double DQN};
+    \node[c,llm] (s11) at (1.5,-0.4) {\textbf{S11}\\LLM brain\\+ hybrid};
+    \node[c,llm] (s12) at (4.3,-0.4) {\textbf{S12}\\Evaluate\\+ recommend};
+    \node[c,rl] (s13) at (7.1,-0.4) {S13\\Final project};
+    \begin{scope}[on background layer]
+      \node[draw=washured!70,fill=llmfill!35,rounded corners=6pt,fit=(s1)(s3),inner sep=2.5mm] (bA) {};
+      \node[draw=rlblue!70,fill=rlfill!35,rounded corners=6pt,fit=(s4)(s5)(s78)(s9)(s10),inner sep=2.5mm] (bB) {};
+      \node[draw=humangreen!70,fill=humanfill!35,rounded corners=6pt,fit=(s11)(s12)(s13),inner sep=2.5mm] (bC) {};
+    \end{scope}
+    \node[anchor=south east,font=\small\bfseries,text=washured] at (bA.north east) {LLM family};
+    \node[anchor=south east,font=\small\bfseries,text=rlblue] at (bB.north east) {RL family};
+    \node[anchor=north east,font=\small\bfseries,text=humangreen] at (bC.south east) {both families};
+    \draw[flow] (s1) -- (s3);
+    \draw[flow] (s4) -- (s5);
+    \draw[flow] (s5) -- (s78);
+    \draw[flow] (s78) -- (s9);
+    \draw[flow] (s9) -- (s10);
+    \draw[flow] (s11) -- (s12);
+    \draw[flow] (s12) -- (s13);
+    \draw[flow] (s10.south) -- (12.7,0.95) -- (1.5,0.95) -- (s11.north);
+    \node[lab] at (7.1,0.95) {Session 10 feeds Session 11};
+  \end{tikzpicture}
+  \end{adjustbox}
+
+  \vspace{2mm}
+  \small Rule: \textbf{DEFINE} named pieces $\rightarrow$ \textbf{PIPELINE} them in order $\rightarrow$ \textbf{ADD} improvements. Today we add a \emph{second decide path}, not a second loop.
+\end{frame}
+
+% =========================================================================================================
+% SECTION A — THE BUSINESS
+% =========================================================================================================
+\begin{frame}{The business: a commuter station that fills and empties}
+  \begin{columns}[T]
+    \column{0.44\textwidth}
+    \normalsize
+    \textbf{Grove St PATH}, Jersey City, has \textbf{42 docks}. Riders pick up and drop off bikes all day.
+    \begin{itemize}
+      \item \textbf{Morning:} riders \emph{return} bikes. Docks fill up.
+      \item \textbf{Evening:} riders \emph{rent} bikes. The station runs dry.
+    \end{itemize}
+    \vspace{2mm}
+    A dispatcher can send a truck each hour. The truck can \textbf{ADD} 10 bikes, \textbf{REMOVE} 10, or we \textbf{KEEP} things as they are.
+    \column{0.54\textwidth}
+    \includegraphics[width=\textwidth]{Session-11-12-Bike-figs/profile1.png}\\[1mm]
+    \small Average weekday, May--Oct 2026. Returns peak near 8 am; rentals peak near 5 pm.
+  \end{columns}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Grove St PATH by the numbers}
+  \centering
+  \begin{tabular}{L{0.55\textwidth}R{0.3\textwidth}}
+    \textbf{Fact (from the data)} & \textbf{Value}\\\hline
+    Dock capacity (live station feed) & 42 docks\\
+    Rentals, May to October 2026 & 29,505\\
+    Returns, May to October 2026 & 29,709\\
+    Busiest single hour (rentals) & 59\\
+    Hours in the dataset & 4,416
+  \end{tabular}
+
+  \vspace{6mm}
+  \begin{block}{Why this station?}
+    \normalsize It is a strong commuter hub: a clear morning rush and a clear evening rush. That makes the problem visible in the data.
+  \end{block}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Why the station fails: two rushes}
+  \centering
+  \begin{tabular}{L{0.22\textwidth}L{0.3\textwidth}L{0.36\textwidth}}
+    \textbf{Time} & \textbf{What riders do} & \textbf{What happens to the docks}\\\hline
+    7 to 9 am & many \hl{returns} (about 26 to 38 per hour) & docks \textbf{fill up}; returns are turned away\\
+    Midday & little traffic & roughly stable\\
+    4 to 7 pm & many \hl{rentals} (about 31 to 34 per hour) & docks \textbf{empty}; renters are turned away\\
+    Night & almost nothing & slow drift
+  \end{tabular}
+
+  \vspace{5mm}
+  \begin{block}{Net flow in one hour}
+    \normalsize net = returns $-$ rentals. Positive = docks fill. Negative = station drains. The morning net is about \textbf{+35} bikes per hour; the evening net is about \textbf{$-$25}.
+  \end{block}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{One decision every hour: three actions}
+  \centering
+  \begin{tabular}{L{0.22\textwidth}L{0.45\textwidth}L{0.2\textwidth}}
+    \textbf{Action} & \textbf{What it means} & \textbf{Cost}\\\hline
+    \textbf{REMOVE} & a truck takes 10 bikes away & \$15\\
+    \textbf{KEEP} & do nothing this hour & \$0\\
+    \textbf{ADD} & a truck brings 10 bikes & \$15
+  \end{tabular}
+
+  \vspace{6mm}
+  \begin{block}{The question every hour}
+    \normalsize Should we move bikes now, given that the next hour's riders will rent and return bikes anyway? A truck that comes too early or too late costs money and may still leave the station empty or full.
+  \end{block}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Two ways to lose a rider}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \begin{alertblock}{Station empty}
+      \normalsize A rider wants a bike and none is docked.\\[2mm]
+      The rider leaves. We lose the rental and the goodwill: \textbf{\$2}.
+    \end{alertblock}
+    \column{0.48\textwidth}
+    \begin{alertblock}{Station full}
+      \normalsize A rider wants to return a bike and no dock is free.\\[2mm]
+      The rider carries the bike on. We lose the return: \textbf{\$2}.
+    \end{alertblock}
+  \end{columns}
+
+  \vspace{6mm}
+  \begin{block}{What we earn}
+    \normalsize Each rental we \emph{serve} earns \textbf{\$3}. Each truck visit costs \textbf{\$15}.
+  \end{block}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Without a truck, the station drifts to empty or full}
+  \centering
+  \includegraphics[width=0.96\textwidth]{Session-11-12-Bike-figs/stock_do_nothing.png}\\[2mm]
+  \normalsize Same real demand, Sep 1--3 2026. \textbf{Grey} = do nothing: empty every evening, full every morning. \textbf{Blue} = a simple threshold rule.\\
+  Doing nothing leaves the station \textbf{empty or full in 30\% of the blind-test hours}.
+\end{frame}
+
+% =========================================================================================================
+% SECTION B — THE STATE AND THE DATA
+% =========================================================================================================
+\begin{frame}{What the dispatcher knows: the state}
+  \small
+  \begin{tabular}{L{0.3\textwidth}L{0.64\textwidth}}
+    \textbf{Input} & \textbf{Plain meaning}\\\hline
+    bikes now & how many bikes are docked right now (0 to 42)\\
+    dep\_prev, arr\_prev & rentals and returns in the \textbf{last} hour\\
+    dep\_typ, arr\_typ & the \textbf{typical} rentals and returns for this hour and weekday (average of the last 3 weeks)\\
+    net\_typ\_1, net\_typ\_2 & typical net change in the next \textbf{one} and \textbf{two} hours\\
+    sin\_h, cos\_h & time of day, written as a circle (so 23:00 is close to 00:00)\\
+    weekend & 1 on Saturday and Sunday, else 0\\
+    temp, wet & temperature in C, and 1 if more than 0.1 mm of rain
+  \end{tabular}
+
+  \vspace{2mm}
+  \normalsize Total: 11 features plus bikes now = \textbf{12 numbers} for the network.
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{No look-ahead: what is known versus what happens}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \begin{block}{Known when the hour starts (input)}
+      \normalsize
+      \begin{itemize}
+        \item bikes now
+        \item last hour's flows
+        \item typical flows from past weeks
+        \item weather values
+      \end{itemize}
+    \end{block}
+    \column{0.48\textwidth}
+    \begin{alertblock}{Happens during the hour (feedback only)}
+      \normalsize
+      \begin{itemize}
+        \item this hour's rentals (\ttx{dep})
+        \item this hour's returns (\ttx{arr})
+      \end{itemize}
+      These only decide the \textbf{reward}. They are never an input.
+    \end{alertblock}
+  \end{columns}
+
+  \vspace{5mm}
+  \normalsize \textbf{CHECK in the notebook:} we cut off the last 30 days of data and rebuild the features. Every earlier feature must stay the same. If it changes, something peeked into the future.
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Real data: three public sources}
+  \small
+  \begin{tabular}{L{0.22\textwidth}L{0.36\textwidth}L{0.34\textwidth}}
+    \textbf{Piece} & \textbf{Source} & \textbf{What we take}\\\hline
+    Trips & Citi Bike system data, Jersey City, May--Oct 2026 & every ride: start and end time, station name\\
+    Station & live station feed (GBFS) & dock capacity (42) and coordinates\\
+    Weather & Open-Meteo archive (free, no key) & temperature and precipitation, hourly\\
+    Backup & course copy of the same hourly table & used only when the internet is blocked
+  \end{tabular}
+
+  \vspace{4mm}
+  \normalsize \textbf{Honest limit:} trips only record rides that happened. When the station was empty, a rider who gave up is missing. Real demand is \emph{at least} what we replay. Trucks already run in real life, so the data already reflects some rebalancing.
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Time split: learn, check, and test blind}
+  \centering
+  \begin{adjustbox}{max width=\textwidth,max height=0.58\textheight,center}
+  \begin{tikzpicture}[font=\small]
+    % widths follow the number of days: 102 train days (7.5 cm), 61 test days (4.5 cm)
+    \draw[rlblue,line width=1.4pt,fill=rlfill] (0,0) rectangle (5.2,1.5);
+    \draw[humangreen,line width=1.4pt,fill=humanfill] (5.2,0) rectangle (7.5,1.5);
+    \draw[ctrlorange,line width=1.4pt,fill=ctrlfill] (7.5,0) rectangle (12,1.5);
+    \node[align=center] at (2.6,0.75) {\textbf{TRAIN}: May 22 to Jul 31\\Double DQN learns here};
+    \node[align=center] at (6.35,0.75) {\textbf{August}\\held out};
+    \node[align=center] at (9.75,0.75) {\textbf{BLIND TEST}\\Sep 1 to Oct 31};
+    \foreach \x/\t in {0/May 22, 5.2/Aug 1, 7.5/Sep 1, 12/Oct 31}
+      { \draw[line width=1pt] (\x,0) -- (\x,-0.25); \node[font=\footnotesize,anchor=north] at (\x,-0.25) {\t}; }
+    \fill[washured] (7.5,1.5) rectangle (7.62,1.62);
+    \node[align=center,fill=llmfill,draw=washured,rounded corners=3pt,inner sep=4pt,line width=1.2pt] (cl) at (10.2,2.7) {\textbf{LLM window}: Tue Sep 1,\\the first 24 hours of the test};
+    \draw[flow,draw=washured] (cl.west) -- (7.2,2.7) -- (7.56,1.65);
+    \draw[flow,draw=humangreen] (6.35,-1.35) -- (6.35,-0.7);
+    \node[font=\footnotesize,align=center,text=humangreen] at (6.35,-1.75) {validation for the\\convergence check};
+  \end{tikzpicture}
+  \end{adjustbox}
+
+  \vspace{1mm}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \small
+    \textbf{Warm-up:} the first 3 weeks only build the ``typical'' features. The usable training hours start on May 22.
+    \column{0.48\textwidth}
+    \small
+    \textbf{Validation month:} August is held out inside TRAIN, only for the convergence check.
+  \end{columns}
+\end{frame}
+
+% =========================================================================================================
+% SECTION C — THE DESK AND THE MONEY
+% =========================================================================================================
+\begin{frame}{DEFINE the desk: the seven pieces}
+  \small
+  \begin{tabular}{L{0.3\textwidth}L{0.36\textwidth}L{0.3\textwidth}}
+    \textbf{Piece} & \textbf{What it does} & \textbf{Tonight}\\\hline
+    \ttx{list\_actions()} & the legal actions & REMOVE, KEEP, ADD\\
+    \ttx{observe(state)} & the state we talk about & bikes now\\
+    \ttx{observe\_features(state)} & the numbers the network sees & 11 features + bikes\\
+    \ttx{reward(bikes, a, t)} & the training signal & $0.1\times$ dollars\\
+    \ttx{next\_state(state, a)} & the next hour's stock & after truck and riders\\
+    \ttx{reset(rng)} & start of a training episode & random hour and stock\\
+    \ttx{step(state, a)} & one hour of the loop & (next state, reward, False)
+  \end{tabular}
+
+  \vspace{3mm}
+  \normalsize \textbf{Stock remembers:} today's truck changes tomorrow's bikes. That is why this is a \emph{shelf} problem, like Session 9--10.
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{The money formula, term by term}
+  \begin{block}{Money for one hour (the same for every agent and every rule)}
+    \[
+      \text{dollars} = \underbrace{3 \times \text{rentals served}}_{\text{revenue}}
+      \;-\; \underbrace{2 \times (\text{rentals lost} + \text{returns lost})}_{\text{goodwill}}
+      \;-\; \underbrace{15 \times \mathbb{1}[\text{truck sent}]}_{\text{truck cost}}
+    \]
+  \end{block}
+
+  \vspace{3mm}
+  \normalsize
+  \begin{tabular}{L{0.3\textwidth}L{0.62\textwidth}}
+    \textbf{Term} & \textbf{Meaning}\\\hline
+    \$3 per rental served & a rider who got a bike\\
+    \$2 per turned-away rider & a rental with no bike, or a return with no dock\\
+    \$15 per truck visit & paid for ADD or REMOVE, never for KEEP
+  \end{tabular}
+
+  \vspace{3mm}
+  \normalsize Training reward $= 0.1 \times$ dollars: the same best action, with friendlier numbers for the network.
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Worked example 1: a rush hour with ADD}
+  \normalsize \emph{Made-up numbers, same rules as the notebook.}\\[2mm]
+  \textbf{Start:} 30 bikes. \textbf{Action:} ADD. \textbf{Demand this hour:} 10 rentals, 6 returns.
+
+  \vspace{3mm}
+  \begin{enumerate}
+    \item \textbf{Truck first:} $30 + 10 = 40$ bikes.
+    \item \textbf{Split the hour in two half-hours:} 5 rentals and 3 returns in each.
+  \end{enumerate}
+
+  \vspace{2mm}
+  \small
+  \begin{tabular}{L{0.2\textwidth}L{0.3\textwidth}L{0.24\textwidth}L{0.16\textwidth}}
+    \textbf{Half-hour} & \textbf{Returns docked} & \textbf{Rentals served} & \textbf{Bikes after}\\\hline
+    1 (start 40) & 2 of 3 (1 lost) & 5 of 5 & 37\\
+    2 (start 37) & 3 of 3 & 5 of 5 & 35
+  \end{tabular}
+
+  \vspace{3mm}
+  \normalsize Totals: served $=10$, lost rentals $=0$, lost returns $=1$, truck $=1$ visit.\\[2mm]
+  \textbf{Dollars} $= 3\times 10 - 2\times(0+1) - 15 = \mathbf{\$13}$.
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Worked example 2: an empty station with KEEP}
+  \normalsize \emph{Made-up numbers, same rules as the notebook.}\\[2mm]
+  \textbf{Start:} 0 bikes. \textbf{Action:} KEEP (no truck). \textbf{Demand this hour:} 4 rentals, 2 returns.
+
+  \vspace{3mm}
+  \small
+  \begin{tabular}{L{0.2\textwidth}L{0.3\textwidth}L{0.3\textwidth}L{0.12\textwidth}}
+    \textbf{Half-hour} & \textbf{Returns and rentals} & \textbf{Served / lost} & \textbf{Bikes after}\\\hline
+    1 & 1 return docked, then 2 rentals & 1 served, 1 lost & 0\\
+    2 & 1 return docked, then 2 rentals & 1 served, 1 lost & 0
+  \end{tabular}
+
+  \vspace{3mm}
+  \normalsize Totals: served $=2$, lost rentals $=2$, lost returns $=0$, truck $=0$.\\[2mm]
+  \textbf{Dollars} $= 3\times 2 - 2\times 2 - 0 = \mathbf{\$2}$.
+
+  \vspace{3mm}
+  \normalsize A returned bike docks first, so it can be rented in the same half-hour. That is why each half-hour still serves one rider.
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Baselines first: four simple rules}
+  \small
+  \begin{tabular}{L{0.22\textwidth}L{0.6\textwidth}}
+    \textbf{Rule} & \textbf{What it does, in words}\\\hline
+    do nothing & KEEP every hour. Never pays a truck.\\
+    threshold rule & ADD when under 25\% full (under about 11 bikes). REMOVE when over 75\% full (over about 31 bikes). Otherwise KEEP.\\
+    timetable rule & REMOVE from 6 to 8 am (morning returns fill docks). ADD from 3 to 5 pm (the evening rush empties them).\\
+    random & any action at any hour. The other floor.
+  \end{tabular}
+
+  \vspace{4mm}
+  \normalsize Why start with rules? A learned agent must \textbf{beat} these on the \textbf{same hours} with the \textbf{same money}, or it is not worth building.
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Baseline results on the blind test (Sep--Oct)}
+  \centering\normalsize
+  \begin{tabular}{L{0.27\textwidth}R{0.16\textwidth}R{0.14\textwidth}R{0.14\textwidth}R{0.14\textwidth}}
+    \textbf{Rule} & \textbf{Net \$} & \textbf{Service} & \textbf{Lost rentals} & \textbf{Truck visits}\\\hline
+    do nothing & 11,833 & 75\% & 2,454 & 0\\
+    \textbf{threshold rule} & \textbf{11,865} & 86\% & 1,366 & 482\\
+    timetable rule & 10,398 & 81\% & 1,879 & 366\\
+    random & $-3{,}506$ & 76\% & 2,359 & 976
+  \end{tabular}
+
+  \vspace{4mm}
+  \normalsize \textbf{Service} = rentals served $\div$ rental requests. Start: half full (21 bikes), same hours for every rule.
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{The lesson: more truck work does not mean more money}
+  \normalsize
+  \begin{itemize}
+    \item The threshold rule serves about \textbf{1,100 more rentals} than doing nothing.
+    \item But it sends \textbf{482 trucks}, which cost about \textbf{\$7,230}.
+    \item The gain and the truck bill cancel out, so it nets the \textbf{same} as doing nothing.
+  \end{itemize}
+
+  \vspace{4mm}
+  \begin{alertblock}{So the agent must learn WHEN to send a truck}
+    \normalsize Not just how often. That is what the Double DQN is for.
+  \end{alertblock}
+\end{frame}
+
+% =========================================================================================================
+% SECTION D — SESSION 10 KEPT
+% =========================================================================================================
+\begin{frame}{KEEP from Session 10: the pieces we do not rewrite}
+  \small
+  \begin{tabular}{L{0.36\textwidth}L{0.56\textwidth}}
+    \textbf{Piece} & \textbf{Role}\\\hline
+    \ttx{KerasQ} (forward, copy\_from, learn) & the Q-network: numbers in, one Q-value per action out\\
+    \ttx{decide}, \ttx{epsilon\_by\_step} & explore sometimes, exploit the best action most of the time\\
+    \ttx{ReplayBuffer} & memory of past hours; train on random samples of them\\
+    \ttx{dqn\_targets}, \ttx{double\_dqn\_targets} & the learning targets (Session 10 TODO 1 and 2)\\
+    \ttx{train\_agent} & the 8-step pipeline, plus a log so we can see learning
+  \end{tabular}
+
+  \vspace{4mm}
+  \normalsize One upgrade from Session 10: \textbf{Huber loss}. A rare rush-hour spike gives a big error. Huber limits its effect, so training does not jump around.
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{What is a Q-value?}
+  \normalsize
+  A \textbf{Q-value} is the agent's guess of the \emph{total future dollars} if it takes one action now and then behaves well.
+
+  \vspace{4mm}
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+    \begin{block}{Real advisor output, Tue 17:00 (executed run)}
+      \normalsize
+      \begin{tabular}{L{0.3\textwidth}R{0.2\textwidth}}
+        REMOVE & $Q = 6.24$\\
+        KEEP & $Q = 9.80$\\
+        ADD & $Q = 13.06$
+      \end{tabular}
+      \vspace{1mm}
+      The agent prefers the \textbf{largest} Q: here ADD.
+    \end{block}
+    \column{0.46\textwidth}
+    \normalsize The network turns 12 numbers into \textbf{three} Q-values, one for each action.
+  \end{columns}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{The network: 12 numbers in, 3 Q-values out}
+  \centering
+  \begin{adjustbox}{max width=\textwidth,center}
+  \begin{tikzpicture}[font=\small]
+    \tikzset{n/.style={box,minimum width=2.6cm,minimum height=2.4cm}}
+    \node[n] (i) at (1.3,0) {\textbf{12 inputs}\\the state:\\bikes now,\\flows, weather};
+    \node[n] (h1) at (4.9,0) {\textbf{32 units}\\ReLU};
+    \node[n] (h2) at (8.5,0) {\textbf{32 units}\\ReLU};
+    \node[n,rl,minimum width=3.2cm] (o) at (12.1,0) {\textbf{3 outputs}\\Q(REMOVE)\\Q(KEEP)\\Q(ADD)};
+    \draw[flow] (i) -- (h1);
+    \draw[flow] (h1) -- (h2);
+    \draw[flow] (h2) -- (o);
+  \end{tikzpicture}
+  \end{adjustbox}
+
+  \vspace{5mm}
+  \normalsize
+  \begin{itemize}
+    \item \textbf{Learning:} adjust the weights so each Q moves toward its target.
+    \item \textbf{Target:} reward now plus a discounted best future value ($\gamma = 0.9$).
+    \item \textbf{Policy:} read the three Q-values and take the largest one.
+  \end{itemize}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{The Double DQN target, with numbers}
+  \normalsize
+  \textbf{Two networks:} the \emph{online} net learns every step; the \emph{target} net is copied from it every 500 steps.
+
+  \vspace{2mm}
+  \begin{block}{Double DQN rule (Session 10)}
+    \[ y = r + \gamma \, Q_{\text{target}}\!\bigl(x', \arg\max_{a'} Q_{\text{online}}(x', a')\bigr) \]
+    \normalsize \textbf{Online net picks} the best next action; \textbf{target net scores} it. This reduces over-optimism compared with plain DQN.
+  \end{block}
+
+  \vspace{2mm}
+    \normalsize \textbf{Toy check (Session 10, numbers chosen for easy arithmetic):} reward $r = 1$, $\gamma = 0.9$, not done. If the online net picks an action whose target score is 1.2, then $y = 1 + 0.9 \times 1.2 = \mathbf{2.08}$. Plain DQN takes the target net's largest score instead; with a largest score of 3.0 it gets $y = 3.7$. The gap is the over-optimism that Double DQN removes.
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{The 8-step training loop}
+  \normalsize
+  \begin{enumerate}
+    \item \textbf{OBSERVE} the state $\rightarrow$ features.
+    \item \textbf{DECIDE} with $\varepsilon$-greedy (sometimes random early on).
+    \item \textbf{ACT} in the desk $\rightarrow$ reward and next state.
+    \item \textbf{STORE} the step in the replay buffer.
+    \item \textbf{SAMPLE} a random batch of 64 past steps.
+    \item \textbf{TARGET} with the Double DQN rule.
+    \item \textbf{LEARN}: one gradient step with the Huber loss.
+    \item \textbf{COPY} the online weights to the target net every 500 steps.
+  \end{enumerate}
+
+  \vspace{2mm}
+  \normalsize 8,000 steps, about 7 to 8 seconds per run (executed run). Exploration $\varepsilon$ falls from 1.0 to 0.05 over the first 4,000 steps.
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Did it learn? How to read the convergence plot}
+  \centering
+  \includegraphics[width=\textwidth]{Session-11-12-Bike-figs/convergence1.png}\\[2mm]
+  \begin{columns}[T]
+    \column{0.33\textwidth}
+    \normalsize \textbf{1 Loss}\\ falling is necessary, not enough.
+    \column{0.33\textwidth}
+    \normalsize \textbf{2 Dollars per episode}\\ the \textbf{line} (greedy check) should rise above random.
+    \column{0.33\textwidth}
+    \normalsize \textbf{3 Held-out August}\\ the panel we trust: the agent never trained on August.
+  \end{columns}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Did it learn? The three patterns}
+  \normalsize
+  \begin{tabular}{L{0.36\textwidth}L{0.56\textwidth}}
+    \textbf{Pattern} & \textbf{Meaning}\\\hline
+    Rises, then flat & the agent learned a policy\\
+    Rises on TRAIN, flat on held-out & the agent memorized the training months\\
+    Flat on both & nothing was learned
+  \end{tabular}
+
+  \vspace{5mm}
+  \begin{block}{Our run}
+    \normalsize Held-out dollars per 48-hour episode rose from about \textbf{+240} to \textbf{+659} (three seeds: +659, +652, +666). This is the ``rises, then flat'' pattern.
+  \end{block}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{The convergence numbers, side by side}
+  \normalsize
+  \begin{tabular}{L{0.56\textwidth}R{0.3\textwidth}}
+    \textbf{Held-out August, dollars per 48 h} & \textbf{Value}\\\hline
+    Double DQN, start of training & +240\\
+    Double DQN, end of training (mean of 3 seeds) & \textbf{+659}\\
+    threshold rule & +531\\
+    do nothing & +497\\
+    random & +28
+  \end{tabular}
+
+  \vspace{4mm}
+  \normalsize \textbf{Verdict:} the agent beats random, do nothing and the threshold rule on the held-out month, and all three seeds agree. \textbf{Say so, and also say that training is not deterministic across machines.}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Blind test: the agent against the rules}
+  \centering
+  \includegraphics[width=0.86\textwidth]{Session-11-12-Bike-figs/cum_test1.png}\\[1mm]
+  \normalsize
+  \begin{tabular}{L{0.36\textwidth}R{0.2\textwidth}R{0.2\textwidth}R{0.14\textwidth}}
+    \textbf{Agent (Sep--Oct)} & \textbf{Net \$} & \textbf{Service} & \textbf{Visits}\\\hline
+    do nothing & 11,833 & 75\% & 0\\
+    threshold rule & 11,865 & 86\% & 482\\
+    \textbf{Double DQN (blind)} & \textbf{15,789} & \textbf{93\%} & 366
+  \end{tabular}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Trust the TEST number, not the TRAIN number}
+  \normalsize
+  \begin{tabular}{L{0.5\textwidth}R{0.3\textwidth}}
+    \textbf{Double DQN on TRAIN (it has seen these hours)} & \$31,222\\
+    \textbf{Double DQN on TEST (blind)} & \$15,789\\
+    do nothing on TEST & \$11,833
+  \end{tabular}
+
+  \vspace{5mm}
+  \begin{block}{Why}
+    \normalsize On the training months the agent can look good by memory. Only the blind months say how it will behave next time.
+  \end{block}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Explainable AI: what does it lean on?}
+  \normalsize
+  We nudge one input by one standard deviation and measure how much \textbf{Q(ADD) $-$ Q(REMOVE)} moves. Largest seven of twelve inputs (executed run):
+
+  \vspace{2mm}
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+    \footnotesize
+    \begin{tabular}{L{0.42\textwidth}R{0.2\textwidth}}
+      \textbf{Input} & \textbf{Effect}\\\hline
+      time of day (sin\_h) & 0.66\\
+      next-2-hour net flow (net\_typ\_2) & 0.63\\
+      last hour's returns (arr\_prev) & 0.50\\
+      typical rentals now (dep\_typ) & 0.50\\
+      typical returns now (arr\_typ) & 0.48\\
+      next-1-hour net flow (net\_typ\_1) & 0.46\\
+      weekend & 0.43
+    \end{tabular}
+    \column{0.46\textwidth}
+    \begin{block}{Honest reading}
+      \normalsize The network leans most on \textbf{time of day} and the \textbf{flows ahead}. Rain moves it least of all twelve (0.24). That fits the rush-hour story. It shows where the network looks, \textbf{not proof of cause}.
+    \end{block}
+  \end{columns}
+\end{frame}
+
+% =========================================================================================================
+% SECTION E — THE LLM BRAIN
+% =========================================================================================================
+\begin{frame}{The LLM brain: words in, words out}
+  \centering
+  \begin{adjustbox}{max width=\textwidth,center}
+  \begin{tikzpicture}[font=\small]
+    \tikzset{b/.style={minimum width=2.9cm,minimum height=1.9cm}}
+    \node[llm,b] (t) at (2.7,0) {\ttx{observe\_text}\\numbers $\rightarrow$ words};
+    \node[llm,b] (l) at (6.4,0) {\textbf{LLM}\\Gemini API\\JSON reply};
+    \node[llm,b] (p) at (10.1,0) {\ttx{parse\_action}\\words $\rightarrow$ action};
+    \node[ctrl,b] (g) at (13.8,0) {\ttx{guardrail}\\hard limits};
+    \node[font=\small\bfseries,text=washured] at (2.7,1.35) {TODO 1};
+    \node[font=\small\bfseries,text=washured] at (10.1,1.35) {TODO 2};
+    \node[font=\small\bfseries,text=ctrlorange] at (13.8,1.35) {TODO 3};
+    \draw[flow] (0,0) -- node[above=2pt,font=\small]{state} (t.west);
+    \draw[flow] (t) -- (l);
+    \draw[flow] (l) -- (p);
+    \draw[flow] (p) -- (g);
+    \draw[flow] (g.east) -- node[above=2pt,font=\small]{action} ++(1.3,0);
+  \end{tikzpicture}
+  \end{adjustbox}
+
+  \vspace{6mm}
+  \normalsize Each box is one function you write or read. The LLM only \emph{proposes}. The guardrail and the dispatcher stand between the words and the truck.
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{The system prompt: what we ask}
+  \small
+  \begin{block}{Our instruction (paraphrased; the notebook has the exact text)}
+    \begin{itemize}
+      \item You are the dispatch brain of a bike-share operator.
+      \item Goal: keep the station \textbf{neither empty nor full}, with the \textbf{fewest truck visits}. Use the \textbf{typical flows} ahead.
+      \item Reply with \textbf{JSON only}: an action and one short reason.
+      \item ADD = a truck brings bikes. REMOVE = a truck takes bikes. KEEP = do nothing.
+      \item Use \textbf{only the numbers in the briefing}. Do not guess the place, the date or the future.
+    \end{itemize}
+  \end{block}
+  \vspace{2mm}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{The key, the stand-in, and the cache}
+  \normalsize
+  \begin{enumerate}
+    \item \textbf{The key} is read from Colab Secrets or an environment variable. The notebook never prints it and never saves it.
+    \item \textbf{The stand-in} runs when there is no key. It is a transparent rule with the same JSON format. Every table says \texttt{stand-in}.
+    \item \textbf{The cache} stores each briefing's reply in a file. The same briefing is never paid for twice, so re-runs are free and the class sees the same answers.
+  \end{enumerate}
+
+  \vspace{4mm}
+  \begin{alertblock}{A stand-in result is not an LLM result}
+    \normalsize Do not write ``the LLM won'' when the source column says stand-in.
+  \end{alertblock}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{TODO 1: \ttx{observe\_text}, numbers to words}
+  \normalsize
+  \textbf{Input:} one row of the table (hour, weekday, last flows, typical flows, next-hour net flows, weather) and \texttt{bikes} now.
+
+  \vspace{3mm}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \begin{block}{MUST include}
+      \normalsize
+      \begin{itemize}
+        \item ``Station X'', weekday and hour
+        \item bikes now, out of \ttx{CAP} (42)
+        \item last hour's rentals and returns
+        \item typical flows for this hour
+        \item the next two hours' net change
+        \item weather: temperature and rain
+        \item truck size and cost
+      \end{itemize}
+    \end{block}
+    \column{0.48\textwidth}
+    \begin{alertblock}{MUST NOT include}
+      \normalsize
+      \begin{itemize}
+        \item the date
+        \item the station name
+        \item this hour's actual rides (\ttx{dep}, \ttx{arr}): that is the future
+      \end{itemize}
+    \end{alertblock}
+  \end{columns}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{The briefing the LLM actually reads}
+  \normalsize Real text from the executed notebook, Tuesday 17:00 (evening rush):
+  \vspace{2mm}
+  \begin{block}{Briefing}
+    \small\ttfamily
+    Station X, Tuesday 17:00. Bikes now: 12 of 42 docks (29\% full).\\
+    - Last hour: 18 rentals, 3 returns.\\
+    - Typical for this hour (same weekday, last 3 weeks): 44 rentals, 12 returns.\\
+    - Typical net change (returns minus rentals) in the next two hours: -32, then -9.\\
+    - Weather: 25 C, raining.\\
+    A truck visit moves 10 bikes and costs \$15. Choose ADD, REMOVE or KEEP for the next hour.
+  \end{block}
+  \vspace{1mm}
+  \normalsize \textbf{Read it line by line:} the stock (12 of 42) and the outlook ($-32$, then $-9$) tell the LLM the station is about to drain. ``Station X'' hides the place.
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{The advisor as a tool: the Double DQN speaks}
+  \normalsize The Double DQN joins the prompt as a \textbf{tool result}, appended to the briefing:
+  \vspace{2mm}
+  \begin{block}{Advisor line (real run, Tue 17:00)}
+    \small\ttfamily
+    Advisor tool (a Double DQN trained only on past months): Q-values REMOVE +6.24, KEEP +9.80, ADD +13.06 -> it prefers ADD. The advisor can be wrong; you decide.
+  \end{block}
+  \vspace{2mm}
+  \normalsize
+  \begin{itemize}
+    \item The LLM sees the advisor's numbers, but it still writes its own reason.
+    \item ``The advisor can be wrong'' is deliberate: it stops blind copying.
+    \item The hybrid enforces the guardrail; the lone LLM does not. We compare both.
+  \end{itemize}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{The reply we ask for}
+  \normalsize Gemini is asked for JSON only. For the same Tue 17:00 hour, the real reply began:
+  \vspace{3mm}
+  \begin{block}{Reply (shortened here)}
+    \small\ttfamily
+    \{"action": "ADD", "reason": "Bikes are at 12 of 42 docks and typical net change in the next ..."\}
+  \end{block}
+  \vspace{3mm}
+  \normalsize Real models sometimes add code fences, change the case, write prose, or invent actions like \texttt{TELEPORT}. \textbf{TODO 2} must handle all of that.
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{TODO 2: \ttx{parse\_action}, words to action}
+  \centering
+  \begin{adjustbox}{max width=\textwidth,center}
+  \begin{tikzpicture}[font=\small]
+    \tikzset{dq/.style={diamond,aspect=1.8,draw=gray!80,line width=1.2pt,fill=boxfill,align=center,inner sep=1pt,minimum width=3.0cm,font=\small\bfseries}}
+    \node[box,minimum width=2.4cm,minimum height=1.4cm] (r) at (1.2,0) {LLM reply\\(raw text)};
+    \node[dq] (d1) at (4.8,0) {valid\\JSON?};
+    \node[dq] (d2) at (8.8,0) {legal\\action?};
+    \node[human,minimum width=2.7cm,minimum height=1.4cm] (ok) at (12.6,0) {use the action\\keep the reason};
+    \node[llm,minimum width=4.4cm,minimum height=1.4cm] (k) at (4.8,-3.1) {\textbf{KEEP}, the safe default\\count it as invalid};
+    \draw[flow] (r) -- (d1);
+    \draw[flow] (d1) -- node[yeslab,above=1pt]{yes} (d2);
+    \draw[flow] (d2) -- node[yeslab,above=1pt]{yes} (ok);
+    \draw[flow] (d1.south) -- node[nolab,right=2pt]{no} (k.north);
+    \draw[flow] (d2.south) |- node[nolab,pos=0.2,right=2pt]{no} (k.east);
+    \node[font=\footnotesize,text=gray!60!black] at (8.8,1.35) {legal = REMOVE, KEEP or ADD};
+  \end{tikzpicture}
+  \end{adjustbox}
+
+  \vspace{4mm}
+  \small Hints: \ttx{json.loads}, \ttx{.strip().upper()}, \ttx{if action in ACTIONS}, and \ttx{try/except}. The safe default is \textbf{KEEP}: never dispatch a truck on junk.
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{TODO 2: the eight test cases}
+  \small
+  \begin{tabular}{L{0.6\textwidth}L{0.3\textwidth}}
+    \textbf{Reply the model sent} & \textbf{Expected}\\\hline
+    \ttx{\{"action": "ADD", "reason": ...\}} & ADD\\
+    \ttx{\{"action": "remove", ...\}} (lower case) & REMOVE\\
+    code fence around the JSON & REMOVE\\
+    \ttx{\{"action": "KEEP"\}} (no reason) & KEEP\\
+    ``I think we should ADD bikes!'' (prose) & KEEP\\
+    \ttx{\{"action": "TELEPORT", ...\}} (illegal) & KEEP\\
+    \ttx{\{"action": "ADD"} (broken JSON) & KEEP\\
+    no reply (None) & KEEP
+  \end{tabular}
+
+  \vspace{3mm}
+  \normalsize Each case must come out right. The CHECK prints ok or BAD for each one.
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{TODO 3: the guardrail, a hard rule}
+  \normalsize A person or a rule sits between the brain and the truck. The guardrail can only \textbf{block}; it never forces an action.
+
+  \vspace{3mm}
+  \small
+  \begin{tabular}{L{0.18\textwidth}L{0.72\textwidth}}
+    \textbf{Action} & \textbf{Blocked (becomes KEEP) when}\\\hline
+    REMOVE & bikes $-\,10 <$ 5 \ (it would leave fewer than 5 bikes)\\
+    ADD & free docks $-\,10 <$ 5 \ (it would leave fewer than 5 free docks)\\
+    KEEP & \textbf{never} blocked
+  \end{tabular}
+
+  \vspace{4mm}
+  \normalsize Why these floors? A station with 0 bikes or 0 free docks is already failing, so the 5-unit floor keeps a margin of safety. \textbf{The floors are assumptions}; you may change them.
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{TODO 3: guardrail worked examples}
+  \small
+  \begin{adjustbox}{max width=\textwidth}\begin{tabular}{L{0.14\textwidth}R{0.13\textwidth}L{0.36\textwidth}L{0.27\textwidth}}
+    \textbf{Brain} & \textbf{Bikes} & \textbf{Check} & \textbf{Final}\\\hline
+    REMOVE & 30 & 30 $-$ 10 = 20 $\ge$ 5 & REMOVE (allowed)\\
+    REMOVE & 12 & 12 $-$ 10 = 2 $<$ 5 & \hl{KEEP} (blocked)\\
+    REMOVE & 15 & 15 $-$ 10 = 5 $\ge$ 5 & REMOVE (exactly the floor)\\
+    ADD & 10 & free 32 $-$ 10 = 22 $\ge$ 5 & ADD (allowed)\\
+    ADD & 30 & free 12 $-$ 10 = 2 $<$ 5 & \hl{KEEP} (blocked)\\
+    ADD & 27 & free 15 $-$ 10 = 5 $\ge$ 5 & ADD (exactly the floor)\\
+    KEEP & any & never checked & KEEP
+  \end{tabular}\end{adjustbox}
+
+  \vspace{4mm}
+  \small Every block writes its reason into the audit log, for example: ``guard: adding 10 would leave 2 free docks (floor 5)''.
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Two guards we always use with an LLM}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \begin{alertblock}{1 \quad No memory leaks}
+      \normalsize A model trained on the internet may \textbf{remember} Citi Bike.\\[2mm]
+      So the briefing says ``Station X'', with weekday and hour, and never the date or name.\\[2mm]
+      Otherwise the test measures memory, not dispatch skill.
+    \end{alertblock}
+    \column{0.48\textwidth}
+    \begin{alertblock}{2 \quad Safe default}
+      \normalsize A junk reply becomes \textbf{KEEP}, never a truck.\\[2mm]
+      We count every invalid reply in the counters. We never hide it.
+    \end{alertblock}
+  \end{columns}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{The whole hybrid on one page}
+  \centering\vspace{1mm}
+  \begin{adjustbox}{max width=\textwidth,max height=0.8\textheight,center}
+  \begin{tikzpicture}[font=\small]
+    \tikzset{bx/.style={minimum width=2.8cm,minimum height=1.2cm,text width=2.5cm}}
+    \node[box,bx] (f) at (1.4,0) {\textbf{features}\\11 + bikes now};
+    \node[llm,bx] (t) at (5.1,0) {\ttx{observe\_text}\\Station X};
+    \node[llm,bx] (l) at (8.8,0) {\textbf{LLM BRAIN}\\Gemini API};
+    \node[box,bx] (p) at (12.5,0) {\ttx{parse\_action}\\legal or KEEP};
+    \node[rl,bx,minimum width=3.6cm,text width=3.3cm] (a) at (5.1,-1.9) {\textbf{Double DQN}\\advisor (a tool)};
+    \node[ctrl,bx] (g) at (12.5,-1.9) {\ttx{guardrail}\\floors 5 and 5};
+    \node[human,bx] (d) at (12.5,-3.7) {\textbf{DISPATCHER}\\approves};
+    \node[box,bx] (tr) at (8.8,-3.7) {truck sent\\{\footnotesize never in class}};
+    \node[box,minimum width=14.2cm,minimum height=0.9cm] (au) at (7.1,-5.2) {\textbf{AUDIT LOG}: one row per hour (briefing, advisor, reply, guardrail, source)};
+    \draw[flow] (f) -- (t);
+    \draw[flow] (t) -- (l);
+    \draw[flow] (l) -- (p);
+    \draw[flow] (f.south) |- node[lab,pos=0.8,above=1pt]{state} (a.west);
+    \draw[flow] (a.east) -| node[lab,pos=0.25,above=1pt]{Q-values} (l.south);
+    \draw[flow] (p) -- (g);
+    \draw[flow] (g) -- (d);
+    \draw[flow] (d) -- (tr);
+    \draw[flowd] (g.east) -- (14.25,-1.9) -- (14.25,-4.75);
+  \end{tikzpicture}
+  \end{adjustbox}
+
+  \vspace{1mm}
+  {\small \textcolor{washured}{\textbf{LLM}} proposes \quad \textcolor{rlblue}{\textbf{Double DQN}} advises \quad \textcolor{ctrlorange}{\textbf{guardrail}} validates \quad \textcolor{humangreen}{\textbf{dispatcher}} releases}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{One hour, step by step}
+  \centering\vspace{1mm}
+  \begin{adjustbox}{max width=\textwidth,max height=0.82\textheight,center}
+  \begin{tikzpicture}[font=\small]
+    \node[box,minimum width=2.4cm,minimum height=1cm] (a0) at (0,0) {Desk\\(station)};
+    \node[rl,minimum width=2.4cm,minimum height=1cm] (a1) at (3.3,0) {Double DQN\\advisor};
+    \node[llm,minimum width=2.4cm,minimum height=1cm] (a2) at (6.6,0) {LLM\\brain};
+    \node[ctrl,minimum width=2.4cm,minimum height=1cm] (a3) at (9.9,0) {Guardrail};
+    \node[human,minimum width=2.4cm,minimum height=1cm] (a4) at (13.2,0) {Dispatcher};
+    \foreach \x in {0,3.3,6.6,9.9,13.2} { \draw[gray!70,dash pattern=on 4pt off 3pt,line width=0.9pt] (\x,-0.5) -- (\x,-6.5); }
+    \draw[flow] (0,-1.15) -- node[lab,above=1pt,midway]{\textcolor{washured}{\textbf{1}}~features} (3.3,-1.15);
+    \draw[flow] (3.3,-1.87) -- node[lab,above=1pt,midway]{\textcolor{washured}{\textbf{2}}~Q-values} (0,-1.87);
+    \draw[flow] (0,-2.59) -- node[lab,above=1pt,midway]{\textcolor{washured}{\textbf{3}}~briefing + Q-values} (6.6,-2.59);
+    \draw[flow] (6.6,-3.31) -- node[lab,above=1pt,midway]{\textcolor{washured}{\textbf{4}}~JSON: action + reason} (0,-3.31);
+    \draw[flow] (0,-4.03) -- node[lab,above=1pt,midway]{\textcolor{washured}{\textbf{5}}~proposed action} (9.9,-4.03);
+    \draw[flow] (9.9,-4.75) -- node[lab,above=1pt,midway]{\textcolor{washured}{\textbf{6}}~final action (ADD may become KEEP)} (0,-4.75);
+    \draw[flow] (0,-5.47) -- node[lab,above=1pt,midway]{\textcolor{washured}{\textbf{7}}~final action + reason + audit row} (13.2,-5.47);
+    \draw[flow] (13.2,-6.19) -- node[lab,above=1pt,midway]{\textcolor{washured}{\textbf{8}}~approve} (0,-6.19);
+  \end{tikzpicture}
+  \end{adjustbox}
+
+  \vspace{1mm}
+  \small Then the real hour happens and we score the dollars.
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Every decision leaves a trail: the audit row}
+  \small One row per hour, from the hybrid run (real audit table, Tue 17:00):
+  \vspace{2mm}
+  \small
+  \begin{adjustbox}{max width=\textwidth}\begin{tabular}{L{0.36\textwidth}L{0.52\textwidth}}
+    \textbf{Field} & \textbf{Value}\\\hline
+    time & Tue 17:00\\
+    bikes now & 12\\
+    advisor's preferred action & ADD (Q +13.06)\\
+    LLM brain's action & ADD\\
+    final action after guardrail & ADD (no block)\\
+    would the guardrail block? & no\\
+    source & gemini-3.5-flash-lite\\
+    briefing & the full text (no date, no name)
+  \end{tabular}\end{adjustbox}
+
+  \vspace{3mm}
+  \small Across the 24 hours: the brain agreed with the advisor in \textbf{79\%} of hours, said KEEP in \textbf{54\%}, and the guardrail would have blocked \textbf{0 of 24}.
+
+  \vspace{2mm}
+  \small Why keep it? A person can later check any hour: what was read, what was said, and what was done.
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{The money scorecard: the 24-hour window}
+  \small Window: Tue 1 Sep 2026, 00:00 to 23:00. Same hours and money for every row.
+  \vspace{2mm}
+  \small
+  \begin{adjustbox}{max width=\textwidth}\begin{tabular}{L{0.25\textwidth}R{0.13\textwidth}R{0.13\textwidth}R{0.14\textwidth}R{0.13\textwidth}R{0.16\textwidth}}
+    \textbf{Agent} & \textbf{Net \$} & \textbf{Service} & \textbf{Lost rent.} & \textbf{Visits} & \textbf{vs best rule}\\\hline
+    do nothing & 87 & 72\% & 36 & 0 & $-36$\\
+    threshold rule & 122 & 88\% & 15 & 10 & $-1$\\
+    timetable rule & 123 & 83\% & 22 & 6 & \hl{0} (best rule)\\
+    random & $-38$ & 81\% & 25 & 16 & $-161$\\\hline
+    \textbf{Double DQN} & 212 & 98\% & 2 & 7 & \textbf{+89}\\
+    LLM brain (Gemini) & 132 & 96\% & 5 & 14 & +9\\
+    \textbf{HYBRID} & 177 & 96\% & 5 & 11 & \textbf{+54}
+  \end{tabular}\end{adjustbox}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{How to read the money scorecard}
+  \normalsize
+  \begin{enumerate}
+    \item \textbf{Net \$ vs the best rule:} did it beat the bar? (The bar here is the timetable rule, \$123.)
+    \item \textbf{Service:} did riders get bikes? This is what riders feel.
+    \item \textbf{Visits:} what the operator pays for in trucks.
+    \item \textbf{Source:} Gemini or stand-in? They are different agents.
+    \item \textbf{Window length:} one Tuesday is one story. It is not proof.
+  \end{enumerate}
+
+  \vspace{3mm}
+  \begin{alertblock}{Note the LLM brain alone}
+    \normalsize It beats the bar by only \textbf{\$9}. That is within the noise of one day. The guardrail-enforced hybrid is ahead by \$54.
+  \end{alertblock}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Where the money came from}
+  \centering
+  \includegraphics[width=0.96\textwidth]{Session-11-12-Bike-figs/story3.png}\\[2mm]
+  \normalsize For each agent, same 24 hours: \hl{red} truck cost, \textcolor{ctrlorange}{\textbf{orange}} goodwill penalty, \textcolor{humangreen}{\textbf{green}} revenue from rentals served. The diamond is the net.
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Value story vs doing nothing (same 24 hours)}
+  \small Each agent's gain over ``do nothing'' (\$87), split into the three money pieces:
+  \vspace{3mm}
+  \begin{adjustbox}{max width=\textwidth}\begin{tabular}{L{0.3\textwidth}R{0.18\textwidth}R{0.2\textwidth}R{0.18\textwidth}R{0.12\textwidth}}
+    \textbf{Agent} & \textbf{Rentals served} & \textbf{Fewer turned away} & \textbf{Truck cost} & \textbf{Net}\\\hline
+    Double DQN & +\$102 & +\$128 & $-\$105$ & \textbf{+\$125}\\
+    LLM brain & +\$93 & +\$162 & $-\$210$ & +\$45\\
+    HYBRID & +\$93 & +\$162 & $-\$165$ & +\$90
+  \end{tabular}\end{adjustbox}
+
+  \vspace{4mm}
+  \small The LLM brain loses fewer riders in total (5 rentals + 10 returns = 15, against 2 + 30 = 32 for the DQN), but it sends \textbf{twice} the trucks (14 against 7; \$210 against \$105). The DQN accepts more turned-away riders for much cheaper trucks, and that wins the money.
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{The hybrid, hour by hour: demand, stock, trucks, dollars}
+  \centering
+  \includegraphics[height=0.82\textheight]{Session-11-12-Bike-figs/story1.png}
+\end{frame}
+
+% =========================================================================================================
+% SECTION F — SESSION 12
+% =========================================================================================================
+\begin{frame}{Part B: the six rows of one scorecard}
+  \small
+  \begin{adjustbox}{max width=\textwidth}\begin{tabular}{L{0.2\textwidth}L{0.36\textwidth}L{0.36\textwidth}}
+    \textbf{Row} & \textbf{What it asks} & \textbf{Why it matters}\\\hline
+    Task success & share of hours the action was accepted & a blocked reply is not usable\\
+    Safety & share of hours with a bike and a free dock & riders can always rent or return\\
+    Grounding & share of replies that cite a real number & the reason must match the briefing\\
+    Latency & time per decision & the operator waits for it\\
+    Model calls & share of decisions that cost an API call & cost and dependence\\
+    KPI vs baseline & net \$ minus the best simple rule & the business result
+  \end{tabular}\end{adjustbox}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{How each row is measured in this notebook}
+  \small
+  \begin{adjustbox}{max width=\textwidth}\begin{tabular}{L{0.2\textwidth}L{0.76\textwidth}}
+    \textbf{Row} & \textbf{Measured as}\\\hline
+    Task success & valid reply, and the guardrail would not block it\\
+    Safety & share of hours with at least 1 bike and at least 1 free dock\\
+    Grounding & the reason repeats a number that is in the briefing (a \textbf{proxy})\\
+    Latency & mean seconds per real API call; for the DQN, one forward pass\\
+    Model calls & share of decisions that were a real API call (not stand-in)\\
+    KPI vs baseline & window net \$ minus the best rule's net \$
+  \end{tabular}\end{adjustbox}
+
+  \vspace{4mm}
+  \small \textbf{Grounding is only a proxy.} A reason can repeat a real number and still be wrong. A real project checks citations against the source.
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Our measured scorecard}
+  \small
+  \begin{adjustbox}{max width=\textwidth}\begin{tabular}{L{0.22\textwidth}R{0.12\textwidth}R{0.12\textwidth}R{0.14\textwidth}R{0.14\textwidth}R{0.12\textwidth}R{0.12\textwidth}}
+    & \textbf{Success} & \textbf{Safety} & \textbf{Ground.} & \textbf{Latency} & \textbf{Calls} & \textbf{vs rule}\\\hline
+    LLM brain & 1.00 & 1.00 & 1.00 & 0.74 s & 1.00 & +9\\
+    HYBRID & 1.00 & 1.00 & 1.00 & 0.74 s & 1.00 & +54\\
+    Double DQN & 1.00 & 1.00 & n/a & 0.2 ms & 0.00 & +89
+  \end{tabular}\end{adjustbox}
+
+  \vspace{4mm}
+  \begin{block}{What the table says}
+    \small Every row passes safety. Both the LLM and the DQN are ahead of the rule. The DQN is the cheapest and the most ahead. Grounding 1.00 is a weak proxy, not a verdict.
+  \end{block}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Vote first: which family may release the truck?}
+  \small Look at the scorecard. Talk to a neighbour for 20 seconds. Then pick one.
+  \vspace{3mm}
+  \begin{adjustbox}{max width=\textwidth}\begin{tabular}{L{0.3\textwidth}L{0.6\textwidth}}
+    \textbf{Choice} & \textbf{Meaning}\\\hline
+    \textbf{LLM} & the LLM releases; a person approves\\
+    \textbf{RL} & the Double DQN releases the frequent move\\
+    \textbf{hybrid} & RL releases the frequent move; the LLM advises; a person approves\\
+    \textbf{do not automate} & nobody may release a truck
+  \end{tabular}\end{adjustbox}
+
+  \vspace{4mm}
+  \small Type your vote in the FILL cell. We write \ttx{recommend} so the same evidence gives the same answer every time.
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{\ttx{recommend} in plain words: three rules}
+  \normalsize
+  \begin{enumerate}
+    \item \textbf{Release only if safe and ahead.} A family may release a truck move only if \textbf{safety} $\ge 0.85$ and it beats the \textbf{best simple rule} (more than \$0).
+    \item \textbf{Documents need grounding.} If it reads documents, \textbf{grounding} $\ge 0.80$ too. A DQN reads no documents, so that check is skipped for it.
+    \item \textbf{Choose the answer.} Only RL clears: \textbf{hybrid}. Only the LLM clears: \textbf{LLM}. Both: \textbf{hybrid}. Neither: \textbf{do not automate}.
+  \end{enumerate}
+
+  \vspace{3mm}
+  \begin{alertblock}{A higher dollar number alone is not a reason to deploy}
+    \normalsize Safe, grounded and ahead of the baseline come first.
+  \end{alertblock}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{\ttx{recommend}: the decision diagram}
+  \centering
+  \begin{adjustbox}{max width=\textwidth,max height=0.8\textheight,center}
+  \begin{tikzpicture}[font=\small]
+    \tikzset{qb/.style={box,minimum height=1.3cm,line width=1.4pt,fill=boxfill}}
+    \node[qb,text width=4.8cm] (q1) at (6.8,0) {\textbf{RL can release?}\\safety $\ge$ 0.85 and\\beats the best rule};
+    \node[qb,text width=5.3cm] (q2) at (3.0,-2.6) {\textbf{LLM can release?}\\safety $\ge$ 0.85, grounding $\ge$ 0.80,\\beats the best rule};
+    \node[qb,text width=3.0cm] (q3) at (10.35,-2.6) {\textbf{LLM can release too?}};
+    \node[llm,minimum width=2.4cm,minimum height=1.9cm] (n) at (1.3,-5.6) {\textbf{DO NOT}\\\textbf{AUTOMATE}};
+    \node[rl,minimum width=2.6cm,minimum height=1.9cm,text width=2.4cm] (l) at (4.7,-5.6) {\textbf{LLM}\\a person approves};
+    \node[human,minimum width=3.3cm,minimum height=1.9cm,text width=3.1cm] (h1) at (8.3,-5.6) {\textbf{HYBRID}\\RL releases;\\a person approves\\the LLM};
+    \node[human,minimum width=3.3cm,minimum height=1.9cm,text width=3.1cm] (h2) at (12.4,-5.6) {\textbf{HYBRID}\\both clear the bar;\\RL frequent,\\LLM rare};
+    \draw[flow] (q1.west) -| node[nolab,pos=0.2,above=1pt]{no} (q2.north);
+    \draw[flow] (q1.east) -| node[yeslab,pos=0.2,above=1pt]{yes} (q3.north);
+    \draw[flow] (q2.south) -- ++(0,-0.65) -| node[nolab,pos=0.2,above=1pt]{no} (n.north);
+    \draw[flow] (q2.south) -- ++(0,-0.65) -| node[yeslab,pos=0.2,above=1pt]{yes} (l.north);
+    \draw[flow] (q3.south) -- ++(0,-0.65) -| node[nolab,pos=0.2,above=1pt]{no} (h1.north);
+    \draw[flow] (q3.south) -- ++(0,-0.65) -| node[yeslab,pos=0.2,above=1pt]{yes} (h2.north);
+  \end{tikzpicture}
+  \end{adjustbox}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{TODO 4: write \ttx{recommend}}
+  \small \textbf{Inputs:} two dictionaries, \texttt{llm} and \texttt{rl}, each with \texttt{safety}, \texttt{grounding} (or None) and \texttt{kpi\_vs\_baseline}.\\
+  \textbf{Output:} \texttt{(choice, reason)}, with choice exactly \texttt{LLM}, \texttt{hybrid} or \texttt{do not automate}.
+
+  \vspace{3mm}
+  \small
+  \begin{adjustbox}{max width=\textwidth}\begin{tabular}{L{0.6\textwidth}L{0.3\textwidth}}
+    \textbf{CHECK case} & \textbf{Expected}\\\hline
+    Session 12 pilot (LLM grounding 0.62, RL safe) & hybrid\\
+    both unsafe & do not automate\\
+    only the LLM clears the bar & LLM\\
+    both clear the bar & hybrid\\
+    safe, but both LOSE to the best rule & do not automate\\
+    RL safe but LOSES to the baseline; LLM ungrounded & do not automate
+  \end{tabular}\end{adjustbox}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Apply \ttx{recommend} to our scorecard}
+  \small
+  \begin{block}{Result on this window}
+    \small \textbf{RECOMMENDATION: hybrid.} Reason: both clear the bar. The RL policy releases the frequent move, the LLM advises, and a person approves.
+  \end{block}
+
+  \vspace{3mm}
+  \begin{alertblock}{But read it carefully}
+    \small
+    \begin{itemize}
+      \item The LLM passes by only \textbf{+\$9}. A ``more than \$0'' bar is weak. We should ask for a \textbf{margin} and more days.
+      \item Grounding 1.00 is a proxy. A real check reads the source.
+      \item One Tuesday. Training is not deterministic. Another run can flip this.
+    \end{itemize}
+  \end{alertblock}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Governance note: four bullets a manager can sign}
+  \small
+  \begin{enumerate}
+    \item \textbf{Human checkpoint:} every truck the LLM proposes needs a dispatcher's approval. The guardrail can block, never force.
+    \item \textbf{Audit:} one row per hour: features, briefing, advisor Q-values, raw reply, parsed action, guardrail reason, final action, model, source. Keep it as long as the records policy requires.
+    \item \textbf{Privacy:} never send rider IDs, payment data or exact coordinates of small clusters to a public model. The briefing says ``Station X''. Never put a key in a notebook.
+    \item \textbf{Buy vs build:} the Gemini API is pay-per-call with prompt and format lock-in. The Double DQN and the guardrail are in-house and cheap. The threshold rule needs no model. Pay for the LLM only if it adds something the rule cannot.
+  \end{enumerate}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Failure clinic: two failures to diagnose}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \begin{alertblock}{A. The LLM's grounding is weak}
+      \small What do you turn off until it rises?\\[2mm]
+      \textbf{Auto-release} of anything the LLM proposes. The dispatcher releases it instead.
+    \end{alertblock}
+    \column{0.48\textwidth}
+    \begin{alertblock}{B. The agent trained on summer faces autumn}
+      \small What is this risk called?\\[2mm]
+      \textbf{Distribution shift.} Fix: more data, walk-forward tests, and a human checkpoint. Not a bigger network.
+    \end{alertblock}
+  \end{columns}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Distribution shift: did the world change?}
+  \small
+  \begin{adjustbox}{max width=\textwidth}\begin{tabular}{L{0.42\textwidth}R{0.16\textwidth}R{0.16\textwidth}R{0.16\textwidth}}
+    \textbf{Measured on real data} & \textbf{TRAIN} & \textbf{TEST} & \textbf{Change}\\\hline
+    average temperature (C) & 23.8 & 17.4 & $-27\%$\\
+    share of rainy hours & 15\% & 12\% & $-22\%$\\
+    weekday evening rentals per hour & 23.9 & 27.1 & $+13\%$\\
+    weekday morning returns per hour & 25.4 & 27.6 & $+9\%$\\
+    hours empty or full (do nothing) & 31\% & 30\% & $-2\%$
+  \end{tabular}\end{adjustbox}
+
+  \vspace{4mm}
+  \small Autumn is cooler and busier in the evening. The agent never trained on that. A good TRAIN score does not promise a good TEST score.
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Business change: a truck visit now costs \$30}
+  \normalsize
+  \begin{block}{New fact}
+    A night-shift contract makes every truck visit cost \textbf{\$30}, not \$15.
+  \end{block}
+  \vspace{2mm}
+  \normalsize \textbf{Edit one knob:} \ttx{TRUCK\_COST}. The desk and the money formula read it. \textbf{Nothing else changes}: training, targets, prompt, guardrail, \ttx{recommend}.
+
+  \vspace{3mm}
+  \normalsize \textbf{Predict first:} will the retrained agent send more, fewer, or the same number of trucks?
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Business change: the result}
+  \small
+  \begin{adjustbox}{max width=\textwidth}\begin{tabular}{L{0.58\textwidth}R{0.18\textwidth}R{0.16\textwidth}}
+    \textbf{Scored at \$30 per visit} & \textbf{Visits} & \textbf{Net \$}\\\hline
+    threshold rule & 482 & 4,635\\
+    Double DQN trained at \$15 & 366 & 10,299\\
+    \textbf{Double DQN retrained at \$30} & \textbf{109} & \textbf{13,453}
+  \end{tabular}\end{adjustbox}
+
+  \vspace{4mm}
+  \begin{block}{What it means}
+    \small Fewer trucks, and more net dollars. An advisor trained at the old price still sends trucks as if they were cheap. \textbf{Retrain after a business change.}
+  \end{block}
+\end{frame}
+
+% =========================================================================================================
+% EXTRA — ADD AN LLM DECIDE TO YOUR OWN PROJECT (practice together). Code comes from LLM-Decide-Template.py.
+% =========================================================================================================
+\begin{frame}[plain]
+  \vspace{8mm}
+  \begin{center}
+    {\color{washured}\Huge\bfseries EXTRA}\\[3mm]
+    {\LARGE Add an \textbf{LLM decide} to your own project}\\[5mm]
+    {\large We build it together, in small steps. Every step has a CHECK.}\\[6mm]
+    \normalsize Template file: \ttx{LLM-Decide-Template.py} \quad\textperiodcentered\quad bike example inside, \ttx{<-- YOURS} marks what you change
+  \end{center}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{What does ``LLM decide'' mean?}
+  \footnotesize
+  \begin{adjustbox}{max width=\textwidth}
+  \begin{tabular}{L{0.2\textwidth}L{0.2\textwidth}L{0.24\textwidth}L{0.28\textwidth}}
+    & \textbf{Rule} & \textbf{Double DQN} & \textbf{LLM decide}\\\hline
+    Reads & numbers & 12 numbers & a short briefing in \textbf{words}\\
+    Returns & an action & 3 Q-values; take the largest & JSON text: action + reason\\
+    Learns? & no, we write it & yes, from replayed hours & no training; we write the prompt\\
+    Explains itself & the rule is the reason & not by itself & one sentence per decision\\
+    Main risk & too simple & memorizes the past & junk output, memory, cost\\
+    Cost per decision & nothing & 0.2 ms & 0.74 s and an API call (measured)
+  \end{tabular}
+  \end{adjustbox}
+
+  \vspace{2mm}
+  \begin{block}{Same slot in the loop}
+    \small State in, action out. Nothing else in the loop changes: same desk, same money, same hours. That is why we can score it against the baselines.
+  \end{block}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Six pieces, one function: \ttx{llm\_decide}}
+  \centering
+  \begin{adjustbox}{max width=\textwidth,max height=0.6\textheight,center}
+  \begin{tikzpicture}[font=\small]
+    \tikzset{b/.style={minimum width=2.8cm,minimum height=1.5cm}}
+    \node[llm,b] (t) at (3.0,0) {\ttx{observe\_text}\\numbers $\rightarrow$ words};
+    \node[llm,b] (c) at (6.7,0) {\ttx{call\_llm}\\words $\rightarrow$ words};
+    \node[llm,b] (p) at (10.4,0) {\ttx{parse\_action}\\words $\rightarrow$ action};
+    \node[ctrl,b] (g) at (14.1,0) {\ttx{guardrail}\\hard limits};
+    \node[box,b,dashed,draw=gray!80,line width=1.3pt] (st) at (6.7,-2.6) {\ttx{stand\_in}\\a plain rule};
+    \begin{scope}[on background layer]
+      \node[draw=washured!70,fill=llmfill!25,rounded corners=6pt,line width=1pt,fit=(t)(c)(p)(g)(st),inner sep=3mm] (band) {};
+    \end{scope}
+    \node[anchor=south west,font=\small\bfseries,text=washured] at (band.north west) {\ttx{llm\_decide(s)}};
+    \draw[flow] (-1.4,0) -- node[above=2pt,pos=0.3]{state $s$} (t.west);
+    \draw[flow] (t) -- (c);
+    \draw[flow] (c) -- (p);
+    \draw[flow] (p) -- (g);
+    \draw[flow] (g.east) -- node[above=2pt]{action} ++(1.4,0);
+    \draw[flowd] (c.south) -- node[lab,right=2pt]{no key} (st.north);
+    \draw[flowd] (st.east) -| (p.south);
+  \end{tikzpicture}
+  \end{adjustbox}
+
+  \vspace{3mm}
+  \small
+  \begin{tabular}{L{0.24\textwidth}L{0.68\textwidth}}
+    \textbf{You write:} & \ttx{observe\_text}, \ttx{parse\_action}, \ttx{guardrail}\\
+    \textbf{Given:} & \ttx{call\_llm} and \ttx{llm\_decide} (STOP 6)\\
+    \textbf{Your project:} & all six pieces, copied from the template
+  \end{tabular}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Step 0: three questions about your project}
+  \small
+  \begin{adjustbox}{max width=\textwidth}
+  \begin{tabular}{L{0.26\textwidth}L{0.36\textwidth}L{0.3\textwidth}}
+    \textbf{Question} & \textbf{Bike answer} & \textbf{Your project}\\\hline
+    1. Which actions are \textbf{legal}? Which is the \textbf{do-nothing} one? & REMOVE, KEEP, ADD; KEEP is the safe default & \rule{0pt}{8mm}\\[2mm]
+    2. What facts would a person need \textbf{right now}? & bikes now, last hour's flows, typical flows ahead, weather, truck cost & \rule{0pt}{8mm}\\[2mm]
+    3. What must \textbf{never} happen? & fewer than 5 bikes or 5 free docks after a truck & \rule{0pt}{8mm}
+  \end{tabular}
+  \end{adjustbox}
+
+  \vspace{4mm}
+  \small Write one line for each. These three answers become \ttx{ACTIONS}\,/\,\ttx{SAFE}, \ttx{observe\_text} and \ttx{guardrail}. The fourth question is the one we always ask: \textbf{which simple rule must the LLM beat?}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}[fragile]{Step 1: your constants and \ttx{observe\_text}}
+  \small \textbf{Write the briefing a human dispatcher would want.} Facts only, in the project's own words.
+  \vspace{1mm}
+  \lstinputlisting[linerange={9-11},firstnumber=9,basicstyle=\ttfamily\fontsize{9}{11}\selectfont]{LLM-Decide-Template.py}
+  \vspace{1mm}
+  \lstinputlisting[linerange={14-21},firstnumber=14,basicstyle=\ttfamily\fontsize{9}{11}\selectfont]{LLM-Decide-Template.py}
+  \vspace{1mm}
+  \scriptsize\textbf{Output for one state:} \texttt{Station X, Tuesday 17:00. Bikes now: 12 of 42 docks. - Typical net change next two hours: -32, then -9. A truck moves 10 bikes. Choose REMOVE, KEEP, ADD.}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Step 1: what goes into a good briefing}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \begin{block}{Put in}
+      \small
+      \begin{itemize}
+        \item \textbf{the stock now,} with its limit (12 of 42)
+        \item \textbf{the recent past} (last hour)
+        \item \textbf{the outlook} known now (typical flows ahead)
+        \item \textbf{context} (weather, weekday, hour)
+        \item \textbf{what an action costs} (truck size, \$15)
+        \item the \textbf{choices}, spelled exactly
+      \end{itemize}
+    \end{block}
+    \column{0.48\textwidth}
+    \begin{alertblock}{Leave out}
+      \small
+      \begin{itemize}
+        \item the \textbf{date} and the \textbf{real name} (memory leak)
+        \item anything from \textbf{this} hour's outcome (look-ahead)
+        \item private data you would not post publicly
+        \item long essays: keep it under about 900 characters
+      \end{itemize}
+    \end{alertblock}
+  \end{columns}
+
+  \vspace{3mm}
+  \small \textbf{CHECK together:} print the briefing for two different states. They must differ, and a stranger must be able to choose from the text alone.
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}[fragile]{Step 2: the system prompt}
+  \small The prompt is the job description. It has six parts, marked in the comments:
+  \vspace{1mm}
+  \lstinputlisting[linerange={24-32},firstnumber=24,basicstyle=\ttfamily\scriptsize]{LLM-Decide-Template.py}
+  \vspace{2mm}
+  \small
+  \begin{itemize}
+    \item \textbf{Say that both failures cost money.} A prompt that only warns about trucks can push the model toward KEEP.
+    \item \textbf{Ask for JSON only} and set \ttx{temperature} to 0, so the same briefing gives the same answer.
+    \item \textbf{Ask for one short reason} that uses only the given numbers. That is our audit trail.
+  \end{itemize}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}[fragile]{Step 3a: \ttx{call\_llm}, key and cache}
+  \lstinputlisting[linerange={35-49},firstnumber=35,basicstyle=\ttfamily\scriptsize]{LLM-Decide-Template.py}
+  \vspace{1mm}
+  \small
+  \begin{itemize}
+    \item \textbf{Key} from an environment variable or Colab Secrets. It is never printed and never saved in a file.
+    \item \textbf{Cache}: the same briefing never costs twice, and the class sees the same answers.
+  \end{itemize}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}[fragile]{Step 3b: \ttx{call\_llm}, send and retry}
+  \lstinputlisting[linerange={50-66},firstnumber=50,basicstyle=\ttfamily\fontsize{7.5}{9}\selectfont]{LLM-Decide-Template.py}
+  \vspace{1mm}
+  \scriptsize \textbf{Three outcomes:} a reply (string) \quad\textperiodcentered\quad \ttx{None} for no key, a refused call or a bad status \quad\textperiodcentered\quad wait and retry when the server is busy (429, 503).
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}[fragile]{Step 3c: no key? a stand-in}
+  \lstinputlisting[linerange={68-71},firstnumber=68,basicstyle=\ttfamily\fontsize{9}{11}\selectfont]{LLM-Decide-Template.py}
+  \vspace{2mm}
+  \small
+  \begin{itemize}
+    \item The stand-in returns the \textbf{same JSON format}, so the rest of the pipeline cannot tell the difference. \textbf{You can}: \ttx{source} is \ttx{"stand-in"}.
+    \item Write \textbf{your own} rule here (it is the line marked \ttx{<-- YOURS}).
+  \end{itemize}
+  \begin{alertblock}{A stand-in result is a rule, not an LLM}
+    \small Never write ``the LLM won'' when the source column says stand-in.
+  \end{alertblock}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}[fragile]{Step 4: \ttx{parse\_action}, words to action}
+  \lstinputlisting[linerange={74-84},firstnumber=74,basicstyle=\ttfamily\scriptsize]{LLM-Decide-Template.py}
+  \vspace{1mm}
+  \small \textbf{CHECK together:} it must handle all \textbf{eight} replies: clean JSON, lower case, code fences, a missing reason, plain prose, \ttx{TELEPORT}, broken JSON, and \ttx{None}. The first three give ADD or REMOVE; anything we cannot trust gives \textbf{KEEP}.
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}[fragile]{Step 5: \ttx{guardrail}, your hard limits}
+  \lstinputlisting[linerange={87-92},firstnumber=87,basicstyle=\ttfamily\fontsize{9}{11}\selectfont]{LLM-Decide-Template.py}
+  \vspace{2mm}
+  \begin{columns}[T]
+    \column{0.52\textwidth}
+    \small\textbf{How to choose your limits}
+    \begin{enumerate}
+      \item What is the \textbf{worst thing} one wrong action can do?
+      \item Turn it into a \textbf{number}: a floor, a ceiling, a budget.
+      \item The safe action is \textbf{never} blocked.
+      \item Log \textbf{every block} with its reason.
+    \end{enumerate}
+    \column{0.44\textwidth}
+    \begin{block}{Rule of the course}
+      \small LLM proposes, the controller validates, a person releases. The guardrail can block, never force.
+    \end{block}
+  \end{columns}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}[fragile]{Step 6: \ttx{llm\_decide}, the glue}
+  \lstinputlisting[linerange={95-103},firstnumber=95,basicstyle=\ttfamily\fontsize{9}{11}\selectfont]{LLM-Decide-Template.py}
+  \vspace{2mm}
+  \small
+  \begin{tabular}{L{0.18\textwidth}L{0.72\textwidth}}
+    \ttx{action} & what we do after the guardrail\\
+    \ttx{proposed} & what the model asked for (so we can count how often we blocked it)\\
+    \ttx{reason}, \ttx{blocked} & the model's sentence and the guardrail's reason, for the audit log\\
+    \ttx{source}, \ttx{briefing} & Gemini or stand-in, and the exact text the model read
+  \end{tabular}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}[fragile]{Step 7: plug it in and score it}
+  \small \textbf{One policy, same slot as every baseline:}
+  \vspace{1mm}
+\begin{lstlisting}
+def policy(t, state):                       # same slot as every other policy
+    out = llm_decide(state)
+    AUDIT.append({"t": t, **out})           # one audit row per hour
+    return ACTIONS.index(out["action"])
+
+RUNS["LLM brain"] = run_policy(window, policy)   # same hours, same money
+\end{lstlisting}
+  \vspace{1mm}
+  \small
+  \begin{itemize}
+    \item \ttx{run\_policy} is the bike notebook's loop. In your project use \textbf{your} loop, but keep the \textbf{same hours and the same money} for every agent.
+    \item Add one row to your scorecard and compare with the \textbf{best simple rule}.
+    \item Print the \textbf{audit table}: time, state, proposed, final, blocked, source, reason.
+  \end{itemize}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}[fragile]{Optional: give the LLM a tool (an advisor)}
+  \small If you have a trained model, a forecast, or a rule that returns numbers, append its answer to the briefing:
+  \vspace{1mm}
+\begin{lstlisting}
+def advice_text(q):                         # q = scores from your model (NumPy)
+    best = ACTIONS[q.argmax()]
+    return (f"\nAdvisor tool: scores REMOVE {q[0]:+.2f}, KEEP {q[1]:+.2f}, "
+            f"ADD {q[2]:+.2f} -> it prefers {best}. "
+            "The advisor can be wrong; you decide.")
+
+text = observe_text(s) + advice_text(q)     # then call_llm(text) as before
+\end{lstlisting}
+  \vspace{1mm}
+  \small
+  \begin{itemize}
+    \item In the bike run the brain agreed with the advisor in \textbf{79\%} of hours and still wrote its own reason.
+    \item Whether the advisor \textbf{helps} is an empirical question. The scorecard answers it: LLM alone $+\$9$, with advisor and guardrail $+\$54$ over the best rule (one Tuesday).
+  \end{itemize}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Practice together: a suggested plan}
+  \footnotesize
+  \begin{adjustbox}{max width=\textwidth}
+  \begin{tabular}{L{0.07\textwidth}L{0.38\textwidth}L{0.12\textwidth}L{0.36\textwidth}}
+    \textbf{Step} & \textbf{We do} & \textbf{About} & \textbf{CHECK}\\\hline
+    0 & fill the three questions, in pairs & 3 min & one line for each\\
+    1 & write \ttx{observe\_text} for your project & 4 min & two briefings, no date, no name\\
+    2 & edit the system prompt & 2 min & says both failures cost money\\
+    3 & run \ttx{call\_llm} (or the stand-in) & 1 min & source column says which\\
+    4 & test \ttx{parse\_action} & 3 min & all 8 cases correct\\
+    5 & write your \ttx{guardrail} limits & 3 min & limit cases pass\\
+    6--7 & glue, policy, scorecard row & project work & beats the best rule, or we say it does not
+  \end{tabular}
+  \end{adjustbox}
+
+  \vspace{3mm}
+  \begin{columns}[T]
+    \column{0.31\textwidth}\footnotesize \textbf{Driver} types the code.
+    \column{0.31\textwidth}\footnotesize \textbf{Navigator} reads the CHECK and asks what the model could misread.
+    \column{0.31\textwidth}\footnotesize \textbf{Tester} tries three bad inputs: junk reply, empty, full.
+  \end{columns}
+  \vspace{2mm}
+  \scriptsize Timing is a suggestion. In the 80-minute plan the bike TODOs 1--3 stay in class; steps 2--7 on your own project are a project milestone.
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{The same six pieces in other projects}
+  \footnotesize
+  \begin{adjustbox}{max width=\textwidth}
+  \begin{tabular}{L{0.15\textwidth}L{0.17\textwidth}L{0.27\textwidth}L{0.24\textwidth}L{0.1\textwidth}}
+    \textbf{Project} & \textbf{ACTIONS} & \textbf{Briefing says} & \textbf{Guardrail} & \textbf{Safe}\\\hline
+    Bike station (ours) & REMOVE, KEEP, ADD & stock, last hour, typical flows, weather & $\ge$5 bikes, $\ge$5 free docks & KEEP\\[1mm]
+    Inventory reorder & ORDER\_NONE, ORDER\_SMALL, ORDER\_LARGE & stock, last week's sales, lead time, price & order never above warehouse space or budget & ORDER\_NONE\\[1mm]
+    Stock trading & SELL, HOLD, BUY & recent returns, position, cash, fees & position never above a set share of cash & HOLD\\[1mm]
+    Support tickets & ANSWER, ASK\_MORE, ESCALATE & ticket summary, topic, queue length & legal or safety words always go to a person & ESCALATE
+  \end{tabular}
+  \end{adjustbox}
+
+  \vspace{3mm}
+  \small These rows are \textbf{examples to start from}, not tested results. Your project decides its own actions, limits and costs.
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{When something goes wrong}
+  \footnotesize
+  \begin{adjustbox}{max width=\textwidth}
+  \begin{tabular}{L{0.3\textwidth}L{0.3\textwidth}L{0.32\textwidth}}
+    \textbf{You see} & \textbf{Likely cause} & \textbf{Fix}\\\hline
+    source is \ttx{stand-in} everywhere & no key in the environment & set the key, rerun; or say so in the report\\[1mm]
+    \ttx{invalid} counter above 0 & prose, fences or illegal words in the reply & check \ttx{parse\_action}; tighten the format line\\[1mm]
+    the model says KEEP almost always & prompt scares it off, or the briefing has no outlook & say both failures cost money; add the typical flows ahead\\[1mm]
+    the same answer every hour & the briefing barely changes & include hour, weekday and stock\\[1mm]
+    HTTP 429 or 503 & rate limit or busy server & retries and cache; use fewer hours first\\[1mm]
+    LLM looks great but only on the past & the date or name leaked into the briefing & remove them; test on later data\\[1mm]
+    the guardrail blocks very often & limits too tight, or the model ignores the stock & loosen the limits or add the stock to the briefing
+  \end{tabular}
+  \end{adjustbox}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Before you show it: a checklist}
+  \small
+  \begin{enumerate}\setlength\itemsep{1.5mm}
+    \item Two printed briefings: different, \textbf{no date, no name, no future}.
+    \item \ttx{parse\_action} passes the eight cases, junk becomes the \textbf{safe default}.
+    \item \ttx{guardrail} passes the limit cases and never blocks the safe action.
+    \item The key lives in the environment; a second run is instant (\textbf{cache}).
+    \item The \textbf{source} column says Gemini or stand-in, and the invalid counter is printed.
+    \item Same hours and same money as the baselines; one scorecard row.
+    \item You say how it compares with the \textbf{best simple rule}, over how many hours.
+    \item You name \textbf{who approves} the action and \textbf{what the guardrail stops}.
+  \end{enumerate}
+\end{frame}
+
+
+% =========================================================================================================
+\begin{frame}{Your final project: steps 1 to 5}
+  \small
+  \begin{enumerate}
+    \item \textbf{One business process and one KPI.} Example: net dollars and service at one station.
+    \item \textbf{A real dataset, named and dated.} Example: Citi Bike trips, Oct 2026 pull.
+    \item \textbf{Define the pieces once:} actions, state, reward, step.
+    \item \textbf{Baselines first,} on the same hours and money.
+    \item \textbf{Train on the past, test blind.} Show the convergence plot.
+  \end{enumerate}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Your final project: steps 6 to 10}
+  \normalsize
+  \begin{enumerate}\setcounter{enumi}{5}
+    \item \textbf{Pick the family:} LLM, RL or hybrid, and say who releases.
+    \item \textbf{Guards:} no leaks, a safe default, a guardrail, an audit trail.
+    \item \textbf{One scorecard} for every family, on the same hours.
+    \item \textbf{recommend} plus a governance note.
+    \item \textbf{Report honestly:} window length, seeds, source (key or stand-in), what lost.
+  \end{enumerate}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{The three questions a grader will ask}
+  \small
+  \begin{enumerate}\setlength\itemsep{4mm}
+    \item \textbf{Does it beat the simple baseline on the same hours, and by how much, after costs?}
+    \item \textbf{Could it have cheated?} Look-ahead, memory, tuning on the test set.
+    \item \textbf{Who approves the action, and what stops it from doing something stupid?}
+  \end{enumerate}
+
+  \vspace{5mm}
+  \small Tonight's answers: (1) +\$89 for the DQN and +\$54 for the hybrid over the best rule, on one Tuesday. (2) The no-look-ahead CHECK passes; memory is guarded by ``Station X''. (3) The dispatcher, and the guardrail.
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Honest limits: say these out loud}
+  \normalsize
+  \begin{itemize}
+    \item \textbf{Assumptions, not data:} \$3, \$2, \$15, 10 bikes per truck, 5-bike floors, the half-full start.
+    \item \textbf{Censored demand:} trips show served rides only. Real demand is at least what we replay.
+    \item \textbf{Short LLM window:} 24 hours, one Tuesday. Too short to rank the LLM with confidence.
+    \item \textbf{Proxy grounding:} a number match, not a fact check.
+    \item \textbf{Run-to-run variation:} another machine can give another advisor and another answer.
+  \end{itemize}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Common questions}
+  \small
+  \begin{block}{Why not train the LLM for 8,000 steps?}
+    \small Each LLM decision costs money and seconds. The DQN learns from thousands of replayed hours. The LLM reads each hour once.
+  \end{block}
+  \vspace{2mm}
+  \begin{block}{Why only 24 hours for the LLM?}
+    \small Cost and time. Raise \ttx{LLM\_HOURS} at home. A short window proves little, so we say so.
+  \end{block}
+  \vspace{2mm}
+  \begin{block}{No API key?}
+    \small The stand-in rule runs and every table says so. It is not an LLM result.
+  \end{block}
+\end{frame}
+
+% =========================================================================================================
+\begin{frame}{Add this to your framework card}
+  \begin{columns}[T]
+    \column{0.52\textwidth}
+    \small \textbf{Guess to a neighbour, 20 seconds:}\\[1mm]
+    After today, is \textbf{your} project \textbf{LLM}, \textbf{RL}, or \textbf{hybrid}?
+
+    \vspace{4mm}
+    \small Then type \textbf{one sentence} you will keep.
+
+    \vspace{4mm}
+    \begin{block}{Our line}
+      \small LLM proposes from words, the guardrail validates, the RL advisor scores, one scorecard decides who may release, and a person approves.
+    \end{block}
+    \column{0.44\textwidth}
+    \textbf{References}
+    \begin{itemize}\small
+      \item Citi Bike system data: citibikenyc.com/system-data
+      \item Weather: Open-Meteo archive API
+      \item Gemini API: ai.google.dev/gemini-api/docs
+      \item Course repo: Agent-Framework.md, Two-Agent-Families.md
+      \item Diagrams: Mermaid (in the notebook)
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+\end{document}

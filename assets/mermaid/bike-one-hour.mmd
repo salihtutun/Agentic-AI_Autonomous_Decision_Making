@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Desk
+    participant DQN as Double DQN advisor
+    participant LLM as LLM brain
+    participant Guard as Guardrail
+    participant Human as Dispatcher
+    Desk->>DQN: this hour's features and stock
+    DQN-->>Desk: Q-values for REMOVE, KEEP, ADD
+    Desk->>LLM: briefing in words plus the Q-values
+    LLM-->>Desk: JSON with action and reason
+    Desk->>Guard: proposed action
+    Guard-->>Desk: final action. An ADD may become KEEP.
+    Desk->>Human: final action, reason, audit row
+    Human-->>Desk: approve
+    Note over Desk: The real hour happens. We score dollars.

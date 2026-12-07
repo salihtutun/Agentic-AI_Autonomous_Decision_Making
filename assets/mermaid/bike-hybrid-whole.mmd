@@ -1,0 +1,15 @@
+flowchart TD
+    D["Citi Bike trips plus weather: real hours"] --> F["features: hour, last and typical flows, weather, bikes now"]
+    F --> T["observe_text: numbers to words. Station X, no date, no name"]
+    F --> Q["Double DQN advisor: Q-values for REMOVE, KEEP, ADD"]
+    T --> L["LLM BRAIN via Gemini API: returns JSON with action and reason"]
+    Q -->|"advice_text: a tool result inside the prompt"| L
+    L --> P["parse_action: a legal action, otherwise KEEP"]
+    P --> V["guardrail: never leave fewer than 5 bikes or 5 free docks"]
+    V --> H["DISPATCHER approves the move"]
+    H --> O["Truck sent. Never sent in class."]
+    V --> AU["AUDIT LOG: reason, guardrail, source, advisor view"]
+    style L fill:#FADBD8,stroke:#A51417,stroke-width:3px
+    style Q fill:#D6EAF8,stroke:#1F4E79,stroke-width:2px
+    style V fill:#FDEBD0,stroke:#C45C26,stroke-width:2px
+    style H fill:#D5F5E3,stroke:#2F5D50,stroke-width:2px

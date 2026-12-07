@@ -1,0 +1,14 @@
+flowchart LR
+    A["1 Business process and ONE KPI"] --> B["2 Real dataset: name it, date it"]
+    B --> C["3 Define pieces: actions, state, reward, step"]
+    C --> D["4 Baselines first, same hours"]
+    D --> E["5 Train on the past, test blind"]
+    E --> F["6 Pick the family: LLM, RL or hybrid"]
+    F --> G["7 Guards: no leaks, safe default, guardrail, audit"]
+    G --> H["8 One scorecard for every family"]
+    H --> I["9 recommend plus governance note"]
+    I --> J["10 Report honestly: window, seeds, source, what lost"]
+    style A fill:#D6EAF8,stroke:#1F4E79
+    style H fill:#FADBD8,stroke:#A51417,stroke-width:2px
+    style I fill:#FADBD8,stroke:#A51417,stroke-width:2px
+    style J fill:#D5F5E3,stroke:#2F5D50

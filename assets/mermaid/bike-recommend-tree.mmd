@@ -1,0 +1,12 @@
+flowchart TD
+    Q1{"RL can release? safety at least 0.85 and ahead of the best rule"}
+    Q1 -- no --> Q2{"LLM can release? safety at least 0.85, grounding at least 0.80, ahead of the best rule"}
+    Q1 -- yes --> Q3{"LLM can release too?"}
+    Q2 -- no --> N["DO NOT AUTOMATE: nobody may release the truck"]
+    Q2 -- yes --> L["LLM: it releases, a person approves"]
+    Q3 -- no --> H1["HYBRID: RL releases the frequent move. A person releases whatever the LLM proposes."]
+    Q3 -- yes --> H2["HYBRID: both clear the bar. RL on the frequent move, LLM on exceptions and reasons."]
+    style N fill:#FADBD8,stroke:#A51417,stroke-width:2px
+    style H1 fill:#D5F5E3,stroke:#2F5D50,stroke-width:2px
+    style H2 fill:#D5F5E3,stroke:#2F5D50,stroke-width:2px
+    style L fill:#D6EAF8,stroke:#1F4E79,stroke-width:2px

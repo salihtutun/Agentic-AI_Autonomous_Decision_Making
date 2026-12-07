@@ -1,0 +1,8 @@
+flowchart LR
+    R["LLM reply: raw text"] --> J{"valid JSON?"}
+    J -- no --> K["KEEP: the safe default. Count it as invalid."]
+    J -- yes --> L{"action is exactly REMOVE, KEEP or ADD?"}
+    L -- no --> K
+    L -- yes --> A["use the action and keep the reason for the audit log"]
+    style K fill:#FADBD8,stroke:#A51417,stroke-width:2px
+    style A fill:#D5F5E3,stroke:#2F5D50,stroke-width:2px
