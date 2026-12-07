@@ -1,0 +1,16 @@
+flowchart TB
+    STOCK["Bikes now at Grove St<br/>plus the hour's features"] --> FAST["Double DQN, the fast policy<br/>Decides every hour: REMOVE, KEEP or ADD"]
+    FAST --> KPI["This release owns the KPI<br/>net dollars per day"]
+    EXC["Exception: rain, event or odd demand<br/>Not every hour"] --> LLM["LLM-based agent, the brain<br/>Proposes an override with a reason"]
+    LLM --> CTRL["Controller<br/>Guardrail: keep 5 bikes and 5 free docks<br/>Dispatcher can veto"]
+    CTRL -->|accepted change| FAST
+    classDef rl fill:#D6E8F7,stroke:#1F4E79,stroke-width:2px,color:#111111
+    classDef llm fill:#FADBD8,stroke:#A51417,stroke-width:2px,color:#111111
+    classDef ctrl fill:#FDEBD0,stroke:#C26A00,stroke-width:2px,color:#111111
+    classDef kpi fill:#D5F5E3,stroke:#2F5D50,stroke-width:2px,color:#111111
+    classDef inp fill:#E9ECFF,stroke:#555555,stroke-width:2px,color:#111111
+    class STOCK,EXC inp
+    class FAST rl
+    class LLM llm
+    class CTRL ctrl
+    class KPI kpi
