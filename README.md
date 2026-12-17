@@ -31,3 +31,8 @@ Figures are in [assets/](assets/). Open the notebooks from this repository so th
 | 13 | Project |
 
 Notebooks run in Google Colab or local Python with NumPy. The cases are instructional examples, not data from a firm. Do not paste confidential data into a public tool.
+
+---
+
+> Maintained by [Salih Tutun, PhD](https://github.com/salihtutun) · [Cobsmind](https://cobsmind.com/en/) · [WashU Olin](https://olin.wustl.edu)
+
