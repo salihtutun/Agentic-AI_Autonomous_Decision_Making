@@ -1,18 +1,31 @@
 # DAT 5668 — Agentic AI: Autonomous Decision-Making
 
-Fall 2026. Washington University in St. Louis, Olin Business School.
+Student materials for **Fall 2026**, Washington University in St. Louis (Olin Business School).
 
-This repository is the **student** set. It has Sessions 1–13, homework, quizzes, the project checklist, and figures. It does not include instructor solutions or quiz keys.
+## What
 
-## Start here
+A full course pack (Sessions 1–13): notebooks, homework, quizzes, project checklist, and figures. It teaches **two agent families** that share the same loop — observe → decide → act → feedback:
 
-1. Read [Students/README.md](Students/README.md).
-2. Read [Students/Two-Agent-Families.md](Students/Two-Agent-Families.md). The course teaches **LLM-based agents** and **RL-based agents** as two ways to run the same loop: observe, decide, act, feedback.
-3. Open the session notebook. Run it from the top and fill the cells marked **Fill this with me** in class.
+1. **LLM-based agents** (tools, retrieval, handoffs)
+2. **RL-based agents** (bandits, MDPs, Q-learning, DQN)
 
-Figures are in [assets/](assets/). Open the notebooks from this repository so those pictures resolve. The course page is [https://salihtutun.github.io/dat5668/](https://salihtutun.github.io/dat5668/). The syllabus is [https://salihtutun.github.io/dat5668/syllabus.html](https://salihtutun.github.io/dat5668/syllabus.html).
+This is the **student** set. It does **not** include instructor solutions or quiz keys.
 
-## What you will do
+## Why
+
+Business students need a concrete path from “chatbots” to systems that decide and act under feedback — without treating LLM agents and RL agents as unrelated topics.
+
+## How to run
+
+1. Read [Students/README.md](Students/README.md) and [Students/Two-Agent-Families.md](Students/Two-Agent-Families.md).
+2. Open the session notebook from this repo (so figures in [`assets/`](assets/) resolve).
+3. Run top-to-bottom; fill cells marked **Fill this with me** in class.
+
+**Environment:** Google Colab or local Python with NumPy. Cases are instructional — do not paste confidential data into public tools.
+
+**Course page:** [salihtutun.github.io/dat5668](https://salihtutun.github.io/dat5668/) · [Syllabus](https://salihtutun.github.io/dat5668/syllabus.html)
+
+### Session map
 
 | Session | Topic |
 | --- | --- |
@@ -30,9 +43,6 @@ Figures are in [assets/](assets/). Open the notebooks from this repository so th
 | 12 | Score both families |
 | 13 | Project |
 
-Notebooks run in Google Colab or local Python with NumPy. The cases are instructional examples, not data from a firm. Do not paste confidential data into a public tool.
-
 ---
 
 > Maintained by [Salih Tutun, PhD](https://github.com/salihtutun) · [Cobsmind](https://cobsmind.com/en/) · [WashU Olin](https://olin.wustl.edu)
-
